@@ -4,7 +4,7 @@ const STOCK={Plates:'Osnovne plošče',Powder:'Prah',Argon:'Argon'};
 const isStock=t=>t in STOCK;
 const PLATE_STATES=['Ready','Printed','Cut off','Heat treated','Resurfacing','Terminated'];
 const PLATE_MATS=['Aluminum','Titan','Stainless steel'];
-const POWDER_KINDS=['Nakup','Inventura','Menjava materiala','Druga sprememba'];
+const POWDER_KINDS=['Nakup','Inventura','Polnjenje rePluga','Druga sprememba'];
 const MATERIALS=['1.4404 (AISI 316L stainless steel)','1.2709 (M300 tool steel)','3.2381 (AlSi10Mg)','3.7165 (Ti6Al4V)'];
 const PLATES=[['A',4],['T',4],['S',10]].flatMap(([p,n])=>Array.from({length:n},(_,i)=>p+String(i+1).padStart(2,'0')));
 const CHECKS=[['k1','Chamber vacuumed'],['k2','Recoater lip changed'],['k3','Lip height checked'],['k4','Laser window cleaned'],['k5','Baseplate fixed'],['k6','Extraction hose fixed']];
@@ -227,7 +227,7 @@ function drawPage(r){
 // izvoz
 function title(r){if(isStock(r.v.type))return STOCK[r.v.type];return r.v.type==='Material change'?`menjava ${short(r.v.matFrom)} -> ${short(r.v.mat)}`:(r.v.title||'').trim();}
 function short(m){const x=/\(([^)]*)\)/.exec(m||'');return x?x[1].replace(' stainless steel','').replace(' tool steel',''):'?';}
-function baseName(r){if(isStock(r.v.type))return `${r.created}_${r.v.type}_${r.id.slice(-4)}`;return `${r.created}_${title(r).replace(/->/g,'-').replace(/[\\/:*?"<>|#%]+/g,' ').replace(/\s+/g,' ').trim()||'brez naslova'}`;}
+function baseName(r){if(isStock(r.v.type))return `${r.created}_${r.v.type}_${r.id.slice(-4)}`;return `${r.created}_${r.v.type==='Print'&&r.v.num?r.v.num+'_':''}${title(r).replace(/->/g,'-').replace(/[\\/:*?"<>|#%]+/g,' ').replace(/\s+/g,' ').trim()||'brez naslova'}`;}
 function payload(r){
   const v={...r.v,title:title(r)};
   if(v.type==='Print'){v.date=v.bd||'';}
