@@ -1,18 +1,20 @@
 'use strict';
 const TYPES=['Print','Maintenance','Service','Material change'];
-const STOCK={Plates:'Osnovne plošče',Powder:'Prah',Argon:'Argon'};
+const STOCK={Plates:'Base plates',Powder:'Powder',Argon:'Argon'};
 const isStock=t=>t in STOCK;
 const PLATE_STATES=['Ready','Printed','Cut off','Heat treated','Resurfacing','Terminated'];
 const PLATE_MATS=['Aluminum','Titan','Stainless steel'];
 const POWDER_KINDS=['Nakup','Inventura','Polnjenje rePluga','Druga sprememba'];
+const KIND_L={'Nakup':'Purchase','Inventura':'Inventory','Polnjenje rePluga':'rePLUG refill','Druga sprememba':'Other change'};
+const ARGON_L={'Naročilo':'Order','Dostava':'Delivery'};
 const MATERIALS=['1.4404 (AISI 316L stainless steel)','1.2709 (M300 tool steel)','3.2381 (AlSi10Mg)','3.7165 (Ti6Al4V)'];
 const PLATES=[['A',4],['T',4],['S',10]].flatMap(([p,n])=>Array.from({length:n},(_,i)=>p+String(i+1).padStart(2,'0')));
 const CHECKS=[['k1','Chamber vacuumed'],['k2','Recoater lip changed'],['k3','Lip height checked'],['k4','Laser window cleaned'],['k5','Baseplate fixed'],['k6','Extraction hose fixed']];
 const ACT=[['a','Preparation'],['b','Print start'],['e','Print end'],['z','Cleaning end']];
-const ACT_MC=[['b','Začetek'],['e','Konec']];
-const PARAMS=[['d','Datum','date','abez'],['t','Čas','time','abez'],['L','p Ar levo [bar]','num','abez'],['R','p Ar desno [bar]','num','abez'],
-  ['m','Masa plošče [g]','num','az'],['lv','Nivo prahu [%]','num','abez'],['gp','Gas pump [%]','num','be']];
-const WASTE=[['s','Sito'],['c','Ciklon']];
+const ACT_MC=[['b','Start'],['e','End']];
+const PARAMS=[['d','Date','date','abez'],['t','Time','time','abez'],['L','p Ar left [bar]','num','abez'],['R','p Ar right [bar]','num','abez'],
+  ['m','Plate mass [g]','num','az'],['lv','Powder level [%]','num','abez'],['gp','Gas pump [%]','num','be']];
+const WASTE=[['s','Sieve'],['c','Cyclone']];
 const START_NUM=83, KEY='slm-log-v1';
 
 const $=s=>document.querySelector(s);
@@ -26,8 +28,8 @@ let store={records:[],current:null}, rec;
 try{store=JSON.parse(localStorage.getItem(KEY))||store;}catch(e){}
 
 function persist(){
-  try{localStorage.setItem(KEY,JSON.stringify(store));$('#saved').textContent='shranjeno '+nowT();}
-  catch(e){$('#saved').textContent='NI SHRANJENO';}
+  try{localStorage.setItem(KEY,JSON.stringify(store));$('#saved').textContent='saved '+nowT();}
+  catch(e){$('#saved').textContent='NOT SAVED';}
 }
 function nextNum(){return Math.max(START_NUM-1,...store.records.filter(r=>r.v.type==='Print').map(r=>num(r.v.num)||0))+1;}
 function lastValue(k){for(let i=store.records.length-1;i>=0;i--){const x=store.records[i].v[k];if(x)return x;}return '';}
@@ -37,7 +39,7 @@ function newRecord(type='Print'){
   if(type==='Print') r.v.num=String(nextNum());
   return r;
 }
-function open(r){rec=r;r.plates=r.plates||[];r.powder=r.powder||[];store.current=r.id;if(!store.records.includes(r))store.records.push(r);persist();render();window.scrollTo(0,0);}
+function open(r){rec=r;r.plates=r.plates||[];r.plates.forEach(p=>{if(!p.ids)p.ids=p.id?[p.id]:[];});r.powder=r.powder||[];store.current=r.id;if(!store.records.includes(r))store.records.push(r);persist();render();window.scrollTo(0,0);}
 
 // izračuni
 function hours(v){
@@ -60,7 +62,7 @@ function field(k,label,o={}){
 }
 const datalist=(id,k)=>`<datalist id="${id}">${[...new Set(store.records.map(r=>r.v[k]).filter(Boolean))].map(x=>`<option value="${esc(x)}">`).join('')}</datalist>`;
 function actTable(acts){
-  let h='<div class="scroll"><table><tr><th>Parameter</th>'+acts.map(([p,n])=>`<th>${n}<br><button type="button" data-now="${p}">Zdaj</button></th>`).join('')+'</tr>';
+  let h='<div class="scroll"><table><tr><th>Parameter</th>'+acts.map(([p,n])=>`<th>${n}<br><button type="button" data-now="${p}">Now</button></th>`).join('')+'</tr>';
   for(const [s,label,type,where] of PARAMS){
     const used=acts.map(([p])=>where.includes(p)&&!(rec.v.type==='Material change'&&(s==='m'||s==='gp')));
     if(!used.some(Boolean))continue;
@@ -69,75 +71,80 @@ function actTable(acts){
   return h+'</table></div>';
 }
 function wasteBlock(){
-  return `<section><h2>Odpad (Cleaning end)</h2><div class="grid">`+WASTE.map(([p,n])=>
-    field(p+'g',n+' bruto [g]',{num:1})+field(p+'t',n+' tara [g]',{num:1})+`<label>${n} neto [g]<output id="${p}n"></output></label>`).join('')+
-    `<label>Odpad skupaj [g]<output id="wn"></output></label></div></section>`;
+  return `<section><h2>Waste (Cleaning end)</h2><div class="grid">`+WASTE.map(([p,n])=>
+    field(p+'g',n+' gross [g]',{num:1})+field(p+'t',n+' tare [g]',{num:1})+`<label>${n} net [g]<output id="${p}n"></output></label>`).join('')+
+    `<label>Total waste [g]<output id="wn"></output></label></div></section>`;
 }
-const POWDER=[['bottles0','Plastenke PRED [kg]'],['replug0','rePLUG PRED [%]'],['bottles','Plastenke PO [kg]'],['replug','rePLUG PO [%]']];
+const POWDER=[['bottles0','Bottles BEFORE [kg]'],['replug0','rePLUG BEFORE [%]'],['bottles','Bottles AFTER [kg]'],['replug','rePLUG AFTER [%]']];
 function powderBlock(){
-  return `<section><h2>Zaloga prahu pred in po spremembi</h2>${rec.powder.map((p,i)=>`<div class="grid" style="margin-bottom:12px">
+  return `<section><h2>Powder stock before and after the change</h2>${rec.powder.map((p,i)=>`<div class="grid" style="margin-bottom:12px">
     <label>Material<select data-p="${i}.mat"><option value=""></option>${[...MATERIALS,'Cu'].map(m=>`<option ${p.mat===m?'selected':''}>${m}</option>`).join('')}</select></label>
     ${POWDER.map(([k,n])=>`<label>${n}<input data-p="${i}.${k}" inputmode="decimal" value="${esc(p[k])}"></label>`).join('')}
-    <label class="wide">Opis<input data-p="${i}.note" value="${esc(p.note)}"></label>
-    <label><button type="button" data-delp="${i}">Odstrani</button></label></div>`).join('')}
-    <button type="button" id="addP">Dodaj material</button></section>`;
+    <label class="wide">Description<input data-p="${i}.note" value="${esc(p.note)}"></label>
+    <label><button type="button" data-delp="${i}">Remove</button></label></div>`).join('')}
+    <button type="button" id="addP">Add material</button></section>`;
 }
-const plateIds=()=>[...new Set([...PLATES,...store.records.flatMap(r=>(r.plates||[]).map(p=>p.id)).filter(Boolean)])];
+const plateIds=()=>[...new Set([...PLATES,...store.records.flatMap(r=>(r.plates||[]).flatMap(p=>p.ids||[p.id])).filter(Boolean)])];
 function plateBlock(){
-  return `<datalist id="lpl">${plateIds().map(x=>`<option value="${x}">`).join('')}</datalist><section><h2>Spremembe osnovnih plošč</h2>${rec.plates.map((p,i)=>`<div class="grid" style="margin-bottom:12px">
-    <label>ID plošče<input data-a="plates.${i}.id" list="lpl" value="${esc(p.id)}"></label>
-    <label>Datum<input type="date" data-a="plates.${i}.date" value="${esc(p.date)}"></label>
-    <label>Stanje<select data-a="plates.${i}.state"><option value=""></option>${PLATE_STATES.map(x=>`<option ${p.state===x?'selected':''}>${x}</option>`).join('')}</select></label>
-    <label>Debelina [mm]<input data-a="plates.${i}.thick" inputmode="decimal" value="${esc(p.thick)}"></label>
-    <label class="wide">Opomba<input data-a="plates.${i}.note" value="${esc(p.note)}"></label>
-    <label class="checks"><span><input type="checkbox" data-ac="plates.${i}.isNew" ${p.isNew?'checked':''}> Nova plošča (šifre še ni v šifrantu)</span></label>
+  const all=plateIds();
+  return `<datalist id="lpl">${all.map(x=>`<option value="${x}">`).join('')}</datalist><section><h2>Base plate changes</h2>${rec.plates.map((p,i)=>{
+    const ids=[...new Set([...all,...p.ids])];
+    return `<div class="grid" style="margin-bottom:12px">
+    <div class="wide"><span class="lbl">Plates in this change (tap to select, several allowed)</span><div class="chips">${ids.map(x=>`<button type="button" data-chip="${i}|${x}" class="${p.ids.includes(x)?'on':''}">${esc(x)}</button>`).join('')}</div></div>
+    <label>Other / new plate ID<input data-newid="${i}" list="lpl" placeholder="e.g. S11"></label>
+    <label><button type="button" data-addid="${i}">Add ID</button></label>
+    <label>Date<input type="date" data-a="plates.${i}.date" value="${esc(p.date)}"></label>
+    <label>State<select data-a="plates.${i}.state"><option value=""></option>${PLATE_STATES.map(x=>`<option ${p.state===x?'selected':''}>${x}</option>`).join('')}</select></label>
+    <label>Thickness [mm]<input data-a="plates.${i}.thick" inputmode="decimal" value="${esc(p.thick)}"></label>
+    <label class="wide">Note<input data-a="plates.${i}.note" value="${esc(p.note)}"></label>
+    <label class="checks"><span><input type="checkbox" data-ac="plates.${i}.isNew" ${p.isNew?'checked':''}> New plate (ID not yet in the plate list; one ID only)</span></label>
     ${p.isNew?`<label>Material<select data-a="plates.${i}.mat"><option value=""></option>${PLATE_MATS.map(x=>`<option ${p.mat===x?'selected':''}>${x}</option>`).join('')}</select></label>
       <label>DMG MORI Nr.<input data-a="plates.${i}.nr" value="${esc(p.nr)}"></label><label>DMG MORI Type<input data-a="plates.${i}.ptype" value="${esc(p.ptype)}"></label>
-      <label>Opis<input data-a="plates.${i}.pdesc" value="${esc(p.pdesc)}"></label>
-      <label>Toplotno obdelana<select data-a="plates.${i}.ht"><option></option><option ${p.ht==='YES'?'selected':''}>YES</option><option ${p.ht==='NO'?'selected':''}>NO</option></select></label>`:''}
-    <label><button type="button" data-delpl="${i}">Odstrani</button></label></div>`).join('')}
-    <button type="button" id="addPl">Dodaj ploščo</button></section>`;
+      <label>Description<input data-a="plates.${i}.pdesc" value="${esc(p.pdesc)}"></label>
+      <label>Heat treated<select data-a="plates.${i}.ht"><option></option><option ${p.ht==='YES'?'selected':''}>YES</option><option ${p.ht==='NO'?'selected':''}>NO</option></select></label>`:''}
+    <label><button type="button" data-delpl="${i}">Remove</button></label></div>`;}).join('')}
+    <button type="button" id="addPl">Add plate change</button></section>`;
 }
 function powderStockBlock(){
-  return `<section><h2>Prah</h2>${rec.powder.map((p,i)=>`<div class="grid" style="margin-bottom:12px">
+  return `<section><h2>Powder</h2>${rec.powder.map((p,i)=>`<div class="grid" style="margin-bottom:12px">
     <label>Material<select data-p="${i}.mat"><option value=""></option>${[...MATERIALS,'Cu'].map(m=>`<option ${p.mat===m?'selected':''}>${m}</option>`).join('')}</select></label>
-    <label>Vrsta<select data-p="${i}.kind"><option value=""></option>${POWDER_KINDS.map(m=>`<option ${p.kind===m?'selected':''}>${m}</option>`).join('')}</select></label>
+    <label>Type<select data-p="${i}.kind"><option value=""></option>${POWDER_KINDS.map(m=>`<option value="${m}" ${p.kind===m?'selected':''}>${KIND_L[m]}</option>`).join('')}</select></label>
     ${POWDER.map(([k,n])=>`<label>${n}<input data-p="${i}.${k}" inputmode="decimal" value="${esc(p[k])}"></label>`).join('')}
-    <label class="wide">Opis<input data-p="${i}.note" value="${esc(p.note)}"></label>
-    <label><button type="button" data-delp="${i}">Odstrani</button></label></div>`).join('')}
-    <button type="button" id="addP">Dodaj material</button></section>`;
+    <label class="wide">Description<input data-p="${i}.note" value="${esc(p.note)}"></label>
+    <label><button type="button" data-delp="${i}">Remove</button></label></div>`).join('')}
+    <button type="button" id="addP">Add material</button></section>`;
 }
 function argonBlock(){
   const v=rec.v,o=v.akind==='Naročilo';
-  return `<section><h2>Argon</h2><div class="types" style="margin-bottom:10px">${['Naročilo','Dostava'].map(x=>`<button type="button" data-akind="${x}" class="${v.akind===x?'on':''}">${x}</button>`).join('')}</div><div class="grid">
-    ${field('aod','Datum naročila',{type:'date'})}
-    ${o?field('atype','Vrsta',{ph:'Ar 4.6 T50 200B'})+field('aslm','Jeklenke za SLM',{num:1})+field('aded','Jeklenke za DED',{num:1})
-       :field('adel','Datum dostave',{type:'date'})+field('aprice','Znesek z DDV',{num:1})}
-    </div>${o?'':'<p>Dostava se pripiše naročilu z istim datumom naročila. Če se količina razlikuje od naročene, to zapiši v opombe.</p>'}</section>`;
+  return `<section><h2>Argon</h2><div class="types" style="margin-bottom:10px">${['Naročilo','Dostava'].map(x=>`<button type="button" data-akind="${x}" class="${v.akind===x?'on':''}">${ARGON_L[x]}</button>`).join('')}</div><div class="grid">
+    ${field('aod','Order date',{type:'date'})}
+    ${o?field('atype','Type',{ph:'Ar 4.6 T50 200B'})+field('aslm','Cylinders for SLM',{num:1})+field('aded','Cylinders for DED',{num:1})
+       :field('adel','Delivery date',{type:'date'})+field('aprice','Amount incl. VAT',{num:1})}
+    </div>${o?'':'<p>A delivery is added to the order with the same order date. If the quantity differs from the order, write it in the remarks.</p>'}</section>`;
 }
 function stockForm(t){
-  let h='<section><h2>Splošno</h2><div class="grid">'+field('entry','Datum vnosa',{type:'date'})+field('oper','Operater',{list:'lo'})+'</div>'+datalist('lo','oper')+'</section>';
+  let h='<section><h2>General</h2><div class="grid">'+field('entry','Entry date',{type:'date'})+field('oper','Operator',{list:'lo'})+'</div>'+datalist('lo','oper')+'</section>';
   h+=t==='Plates'?plateBlock():t==='Powder'?powderStockBlock():argonBlock();
-  return h+'<section><h2>Opombe</h2>'+field('rem','Opombe',{area:1,wide:1})+'</section>';
+  return h+'<section><h2>Remarks</h2>'+field('rem','Remarks',{area:1,wide:1})+'</section>';
 }
 function render(){
   const v=rec.v, t=v.type;
   let h=`<section><div class="types">${TYPES.map(x=>`<button type="button" data-type="${x}" class="${x===t?'on':''}">${x}</button>`).join('')}<span style="width:16px"></span>${Object.entries(STOCK).map(([k,n])=>`<button type="button" data-type="${k}" class="${k===t?'on':''}">${n}</button>`).join('')}</div></section>`;
   if(isStock(t)){h+=stockForm(t);$('#main').innerHTML=h;refresh();return;}
-  h+='<section><h2>Splošno</h2><div class="grid">';
-  if(t==='Print') h+=field('num','Št. tiska',{num:1})+field('title','Naslov')+field('cust','Naročnik',{list:'lc'})+field('oper','Operater',{list:'lo'})+field('entry','Datum vnosa',{type:'date'})+field('desc','Opis',{wide:1});
-  else if(t==='Material change') h+=field('entry','Datum',{type:'date'})+field('oper','Operater',{list:'lo'})+field('matFrom','Material prej',{options:MATERIALS})+field('mat','Material potem',{options:MATERIALS});
-  else h+=field('entry','Datum',{type:'date'})+field('oper','Operater',{list:'lo'})+field('title','Naslov')+field('desc','Opis',{wide:1});
+  h+='<section><h2>General</h2><div class="grid">';
+  if(t==='Print') h+=field('num','Print no.',{num:1})+field('title','Title')+field('cust','Customer',{list:'lc'})+field('oper','Operator',{list:'lo'})+field('entry','Entry date',{type:'date'})+field('desc','Description',{wide:1});
+  else if(t==='Material change') h+=field('entry','Date',{type:'date'})+field('oper','Operator',{list:'lo'})+field('matFrom','Material before',{options:MATERIALS})+field('mat','Material after',{options:MATERIALS});
+  else h+=field('entry','Date',{type:'date'})+field('oper','Operator',{list:'lo'})+field('title','Title')+field('desc','Description',{wide:1});
   h+='</div>'+datalist('lc','cust')+datalist('lo','oper')+'</section>';
   if(t==='Print'){
-    h+='<section><h2>Job</h2><div class="row"><div class="grid grow">'+field('mat','Material',{options:MATERIALS})+field('lh','Debelina plasti [µm]',{num:1})+field('hmax','Max. višina [mm]',{num:1})+field('np','Št. kosov',{num:1})+
-      field('vp','V kosov [cm3]',{num:1})+field('vs','V podpor [cm3]',{num:1})+field('tpred','t predviden [hh:mm]',{ph:'hh:mm'})+`<label>t dejanski [h]<output id="th"></output></label>`+field('bp','Koda osnovne plošče',{options:PLATES})+
-      `</div><label>Nivo hladilne vode<canvas id="gauge" width="260" height="460"></canvas></label></div></section>`;
-    h+='<section><h2>Kontrole</h2><div class="checks">'+CHECKS.map(([k,n])=>`<label><input type="checkbox" data-c="${k}" ${v[k]?'checked':''}>${n}</label>`).join('')+'</div></section>';
-    h+='<section><h2>Aktivnosti</h2>'+actTable(ACT)+'</section>'+wasteBlock();
+    h+='<section><h2>Job</h2><div class="row"><div class="grid grow">'+field('mat','Material',{options:MATERIALS})+field('lh','Layer thickness [µm]',{num:1})+field('hmax','Max. height [mm]',{num:1})+field('np','No. of parts',{num:1})+
+      field('vp','V parts [cm3]',{num:1})+field('vs','V supports [cm3]',{num:1})+field('tpred','t planned [hh:mm]',{ph:'hh:mm'})+`<label>t actual [h]<output id="th"></output></label>`+field('bp','Base plate code',{options:PLATES})+
+      `</div><label>Coolant water level<canvas id="gauge" width="260" height="460"></canvas></label></div></section>`;
+    h+='<section><h2>Checks</h2><div class="checks">'+CHECKS.map(([k,n])=>`<label><input type="checkbox" data-c="${k}" ${v[k]?'checked':''}>${n}</label>`).join('')+'</div></section>';
+    h+='<section><h2>Activities</h2>'+actTable(ACT)+'</section>'+wasteBlock();
   }
-  if(t==='Material change') h+='<section><h2>Stanje</h2>'+actTable(ACT_MC)+'</section>'+wasteBlock()+powderBlock();
-  h+='<section><h2>Opombe</h2>'+field('rem','Opombe',{area:1,wide:1})+'</section>';
+  if(t==='Material change') h+='<section><h2>Status</h2>'+actTable(ACT_MC)+'</section>'+wasteBlock()+powderBlock();
+  h+='<section><h2>Remarks</h2>'+field('rem','Remarks',{area:1,wide:1})+'</section>';
   $('#main').innerHTML=h;
   refresh();
   if($('#gauge')) setupGauge();
@@ -181,17 +188,17 @@ function drawPage(r){
   text('SLM – '+t,M,y,{size:34,bold:true});text('DMG MORI Lasertec 30 SLM',M+W,y,{align:'right'});y+=20;
   const four=(arr,width=W)=>{arr.forEach(([l,val],i)=>cell(l,val,M+(i%4)*width/4,y+Math.floor(i/4)*74,width/4));y+=Math.ceil(arr.length/4)*74;};
   if(t==='Print'){
-    cell('Št. tiska',v.num,M,y,160);cell('Naslov',v.title,M+160,y,W-160);y+=74;
-    four([['Naročnik',v.cust],['Operater',v.oper],['Datum print start',dmy(v.bd)],['Datum vnosa',dmy(v.entry)]]);
-  } else if(t==='Material change'){four([['Datum',dmy(v.entry)],['Operater',v.oper],['Material prej',v.matFrom],['Material potem',v.mat]]);}
-  else {cell('Naslov',v.title,M,y,W);y+=74;cell('Datum',dmy(v.entry),M,y,W/2);cell('Operater',v.oper,M+W/2,y,W/2);y+=74;}
-  if(t!=='Material change'&&v.desc){cell('Opis',v.desc,M,y,W);y+=74;}
+    cell('Print no.',v.num,M,y,160);cell('Title',v.title,M+160,y,W-160);y+=74;
+    four([['Customer',v.cust],['Operator',v.oper],['Print start date',dmy(v.bd)],['Entry date',dmy(v.entry)]]);
+  } else if(t==='Material change'){four([['Date',dmy(v.entry)],['Operator',v.oper],['Material before',v.matFrom],['Material after',v.mat]]);}
+  else {cell('Title',v.title,M,y,W);y+=74;cell('Date',dmy(v.entry),M,y,W/2);cell('Operator',v.oper,M+W/2,y,W/2);y+=74;}
+  if(t!=='Material change'&&v.desc){cell('Description',v.desc,M,y,W);y+=74;}
   if(t==='Print'){
     const top=y, jw=W-170;
-    four([['Material',v.mat],['Debelina plasti [µm]',v.lh],['Max. višina [mm]',v.hmax],['Št. kosov',v.np],
-      ['V kosov [cm3]',v.vp],['V podpor [cm3]',v.vs],['t predviden [hh:mm]',v.tpred],['t dejanski [h]',hours(v)??'']],jw);
-    cell('Koda osnovne plošče',v.bp,M,y,jw);y+=74;
-    box(M+jw,top,170,y-top);text('Hladilna voda',M+jw+85,top+24,{align:'center',size:18});drawGauge(g,M+jw+35,top+36,100,y-top-46,v.water);
+    four([['Material',v.mat],['Layer thickness [µm]',v.lh],['Max. height [mm]',v.hmax],['No. of parts',v.np],
+      ['V parts [cm3]',v.vp],['V supports [cm3]',v.vs],['t planned [hh:mm]',v.tpred],['t actual [h]',hours(v)??'']],jw);
+    cell('Base plate code',v.bp,M,y,jw);y+=74;
+    box(M+jw,top,170,y-top);text('Coolant water',M+jw+85,top+24,{align:'center',size:18});drawGauge(g,M+jw+35,top+36,100,y-top-46,v.water);
     y+=14;
     CHECKS.forEach(([k,n],i)=>{const x=M+(i%3)*W/3,yy=y+Math.floor(i/3)*40;box(x+4,yy+6,24,24);if(v[k])text('✓',x+7,yy+27,{size:26,bold:true});text(n,x+40,yy+27);});
     y+=90;
@@ -208,13 +215,13 @@ function drawPage(r){
       y+=50;
     }
     y+=14;const w=waste(v);
-    WASTE.forEach(([p,n])=>{cell(n+' bruto [g]',v[p+'g'],M,y,W/4);cell(n+' tara [g]',v[p+'t'],M+W/4,y,W/4);cell(n+' neto [g]',w[p+'n']??'',M+W/2,y,W/4);
-      if(p==='c')cell('Odpad skupaj [g]',w.wn??'',M+3*W/4,y,W/4);y+=74;});
+    WASTE.forEach(([p,n])=>{cell(n+' gross [g]',v[p+'g'],M,y,W/4);cell(n+' tare [g]',v[p+'t'],M+W/4,y,W/4);cell(n+' net [g]',w[p+'n']??'',M+W/2,y,W/4);
+      if(p==='c')cell('Total waste [g]',w.wn??'',M+3*W/4,y,W/4);y+=74;});
   }
-  if(t==='Material change'&&r.powder.length){y+=14;text('Zaloga prahu pred in po spremembi',M,y+20,{bold:true});y+=30;
+  if(t==='Material change'&&r.powder.length){y+=14;text('Powder stock before and after the change',M,y+20,{bold:true});y+=30;
     r.powder.forEach(p=>{cell('Material',p.mat,M,y,W*.32);POWDER.forEach(([k,n],i)=>cell(n,p[k],M+W*.32+i*W*.17,y,W*.17));y+=74;
-      if(p.note){cell('Opis',p.note,M,y,W);y+=74;}});}
-  y+=14;const h=Math.max(150,c.height-50-y);box(M,y,W,h);text('Opombe',M+8,y+28,{bold:true});
+      if(p.note){cell('Description',p.note,M,y,W);y+=74;}});}
+  y+=14;const h=Math.max(150,c.height-50-y);box(M,y,W,h);text('Remarks',M+8,y+28,{bold:true});
   g.font='22px sans-serif';let ly=y+60;
   for(const para of String(v.rem||'').split('\n')){let line='';
     for(const word of para.split(' ')){const test=line?line+' '+word:word;
@@ -227,30 +234,32 @@ function drawPage(r){
 // izvoz
 function title(r){if(isStock(r.v.type))return STOCK[r.v.type];return r.v.type==='Material change'?`menjava ${short(r.v.matFrom)} -> ${short(r.v.mat)}`:(r.v.title||'').trim();}
 function short(m){const x=/\(([^)]*)\)/.exec(m||'');return x?x[1].replace(' stainless steel','').replace(' tool steel',''):'?';}
-function baseName(r){if(isStock(r.v.type))return `${r.created}_${r.v.type}_${r.id.slice(-4)}`;return `${r.created}_${r.v.type==='Print'&&r.v.num?r.v.num+'_':''}${title(r).replace(/->/g,'-').replace(/[\\/:*?"<>|#%]+/g,' ').replace(/\s+/g,' ').trim()||'brez naslova'}`;}
+function baseName(r){if(isStock(r.v.type))return `${r.created}_${r.v.type}_${r.id.slice(-4)}`;return `${r.created}_${r.v.type==='Print'&&r.v.num?r.v.num+'_':''}${title(r).replace(/^menjava /,'material change ').replace(/->/g,'-').replace(/[\\/:*?"<>|#%]+/g,' ').replace(/\s+/g,' ').trim()||'untitled'}`;}
 function payload(r){
   const v={...r.v,title:title(r)};
   if(v.type==='Print'){v.date=v.bd||'';}
   else v.date=v.entry||'';
   delete v.matFrom;
   const w=waste(v);v.sn=w.sn;v.cn=w.cn;
-  return {format:'slm-log-1',id:r.id,created:r.created,pdf:isStock(v.type)?null:baseName(r)+'.pdf',values:v,powder:r.powder,plates:r.plates};
+  return {format:'slm-log-1',id:r.id,created:r.created,pdf:isStock(v.type)?null:baseName(r)+'.pdf',values:v,powder:r.powder,plates:r.plates.flatMap(p=>p.ids.map(id=>{const {ids,...q}=p;return {...q,id,isNew:!!p.isNew&&p.ids.length===1};}))};
 }
 function missing(r){
   const v=r.v,m=[];
-  if(v.type==='Plates'){if(!r.plates.length)m.push('Ni nobene plošče');
-    r.plates.forEach((p,i)=>{if(!p.id)m.push(`plošča ${i+1}: ID`);if(!p.state&&!p.thick&&!p.note)m.push(`plošča ${p.id||i+1}: stanje`);if(!p.date)m.push(`plošča ${p.id||i+1}: datum`);
-      if(p.isNew&&!p.mat)m.push(`plošča ${p.id}: material`);if(p.thick&&num(p.thick)==null)m.push('neveljavna debelina: '+p.thick);});return m;}
-  if(v.type==='Powder'){if(!r.powder.length)m.push('Ni nobenega materiala');r.powder.forEach(p=>{if(!p.mat)m.push('material');if(!p.kind)m.push('vrsta vnosa ('+(p.mat||'?')+')');POWDER.forEach(([k])=>{if(p[k]&&num(p[k])==null)m.push('neveljavno število: '+p[k]);});});return m;}
-  if(v.type==='Argon'){if(!v.aod)m.push('Datum naročila');
-    if(v.akind==='Naročilo'&&num(v.aslm)==null&&num(v.aded)==null)m.push('Količina jeklenk');
-    if(v.akind==='Dostava'&&!v.adel)m.push('Datum dostave');return m;}
-  if(v.type!=='Material change'&&!title(r))m.push('Naslov');
-  if(v.type==='Print'){if(!v.mat)m.push('Material');if(!v.bd)m.push('datum Print start');
-    const h=hours(v);if(h!=null&&h<0)m.push('Print end je pred Print start');}
-  if(v.type==='Material change'&&(!v.mat||!v.matFrom))m.push('Material prej/potem');
-  r.powder.forEach(p=>POWDER.forEach(([k])=>{if(p[k]&&num(p[k])==null)m.push('neveljavno število: '+p[k]);}));
-  for(const k of Object.keys(v)){if(/^([abez](L|R|m|lv|gp)|[sc][gt]|lh|hmax|np|vp|vs)$/.test(k)&&v[k]!==''&&num(v[k])==null)m.push('neveljavno število: '+v[k]);}
+  if(v.type==='Plates'){if(!r.plates.length)m.push('No plate changes');
+    r.plates.forEach((p,i)=>{const n=p.ids.join(', ')||('change '+(i+1));if(!p.ids.length)m.push(`change ${i+1}: no plate selected`);
+      if(!p.state&&!p.thick&&!p.note)m.push(`${n}: state`);if(!p.date)m.push(`${n}: date`);
+      if(p.isNew&&p.ids.length!==1)m.push(`${n}: a new plate needs exactly one ID`);
+      if(p.isNew&&!p.mat)m.push(`${n}: material`);if(p.thick&&num(p.thick)==null)m.push('invalid thickness: '+p.thick);});return m;}
+  if(v.type==='Powder'){if(!r.powder.length)m.push('No material');r.powder.forEach(p=>{if(!p.mat)m.push('material');if(!p.kind)m.push('entry type ('+(p.mat||'?')+')');POWDER.forEach(([k])=>{if(p[k]&&num(p[k])==null)m.push('invalid number: '+p[k]);});});return m;}
+  if(v.type==='Argon'){if(!v.aod)m.push('Order date');
+    if(v.akind==='Naročilo'&&num(v.aslm)==null&&num(v.aded)==null)m.push('Number of cylinders');
+    if(v.akind==='Dostava'&&!v.adel)m.push('Delivery date');return m;}
+  if(v.type!=='Material change'&&!title(r))m.push('Title');
+  if(v.type==='Print'){if(!v.mat)m.push('Material');if(!v.bd)m.push('Print start date');
+    const h=hours(v);if(h!=null&&h<0)m.push('Print end is before Print start');}
+  if(v.type==='Material change'&&(!v.mat||!v.matFrom))m.push('Material before/after');
+  r.powder.forEach(p=>POWDER.forEach(([k])=>{if(p[k]&&num(p[k])==null)m.push('invalid number: '+p[k]);}));
+  for(const k of Object.keys(v)){if(/^([abez](L|R|m|lv|gp)|[sc][gt]|lh|hmax|np|vp|vs)$/.test(k)&&v[k]!==''&&num(v[k])==null)m.push('invalid number: '+v[k]);}
   return m;
 }
 function files(r){
@@ -259,15 +268,15 @@ function files(r){
   return {page,files:[new File([canvasToPdf(page)],baseName(r)+'.pdf',{type:'application/pdf'}),
     new File([JSON.stringify(payload(r),null,1)],baseName(r)+'_data.txt',{type:'text/plain'})]};
 }
-function dialog(html){const d=$('#dlg');d.innerHTML=html+'<div class="item"><span></span><button type="button" data-close>Zapri</button></div>';if(!d.open)d.showModal();}
+function dialog(html){const d=$('#dlg');d.innerHTML=html+'<div class="item"><span></span><button type="button" data-close>Close</button></div>';if(!d.open)d.showModal();}
 function download(f){const a=document.createElement('a');a.href=URL.createObjectURL(f);a.download=f.name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000);}
 async function share(){
   const m=missing(rec);
-  if(m.length&&!confirm('Manjka ali ni v redu:\n- '+m.join('\n- ')+'\n\nVseeno nadaljujem?'))return;
+  if(m.length&&!confirm('Missing or incorrect:\n- '+m.join('\n- ')+'\n\nContinue anyway?'))return;
   const {page,files:fs}=files(rec);
-  if(page.truncated&&!confirm('Opombe so predolge za PDF in bodo v njem odrezane (v podatkih ostanejo cele). Nadaljujem?'))return;
+  if(page.truncated&&!confirm('The remarks are too long for the PDF and will be cut off there (the data file keeps them in full). Continue?'))return;
   if(navigator.canShare&&navigator.canShare({files:fs})){
-    try{await navigator.share({files:fs});rec.shared=today();persist();}catch(e){if(e.name!=='AbortError')alert('Deljenje ni uspelo: '+e.message);}
+    try{await navigator.share({files:fs});rec.shared=today();persist();}catch(e){if(e.name!=='AbortError')alert('Sharing failed: '+e.message);}
   }else{fs.forEach(download);rec.shared=today();persist();}
 }
 
@@ -285,17 +294,19 @@ document.addEventListener('click',e=>{
   const b=e.target.closest('button');if(!b)return;const d=b.dataset;
   if(d.type){rec.v.type=d.type;if(d.type==='Print'){if(!rec.v.num)rec.v.num=String(nextNum());}else delete rec.v.num;if(d.type==='Argon'&&!rec.v.akind)rec.v.akind='Naročilo';persist();render();}
   else if(d.akind){rec.v.akind=d.akind;persist();render();}
-  else if(b.id==='addPl'){rec.plates.push({id:'',date:today(),state:'',thick:'',note:''});persist();render();}
+  else if(b.id==='addPl'){rec.plates.push({ids:[],date:today(),state:'',thick:'',note:''});persist();render();}
+  else if(d.chip){const [i,id]=d.chip.split('|'),a=rec.plates[i].ids,j=a.indexOf(id);if(j<0)a.push(id);else a.splice(j,1);rec.shared=null;persist();render();}
+  else if(d.addid){const el=document.querySelector(`[data-newid="${d.addid}"]`),id=(el.value||'').trim().toUpperCase(),a=rec.plates[d.addid].ids;if(id&&!a.includes(id))a.push(id);rec.shared=null;persist();render();}
   else if(d.delpl){rec.plates.splice(d.delpl,1);persist();render();}
   else if(d.now){rec.v[d.now+'d']=today();rec.v[d.now+'t']=nowT();rec.shared=null;persist();render();}
   else if(b.id==='addP'){rec.powder.push({mat:rec.v.mat||'',kind:rec.v.type==='Material change'?'Menjava materiala':'',bottles0:'',replug0:'',bottles:'',replug:'',note:''});persist();render();}
   else if(d.delp){rec.powder.splice(d.delp,1);persist();render();}
   else if(b.id==='btnNew'){open(newRecord());}
-  else if(b.id==='btnList'){dialog('<h2>Vnosi na tej tablici</h2>'+[...store.records].reverse().map(r=>
-    `<div class="item"><span>${esc(r.created)} · ${esc(r.v.type)} · ${esc(title(r)||'brez naslova')} ${r.shared?'✓ deljeno':'(ni deljeno)'}</span><button type="button" data-open="${r.id}">Odpri</button></div>`).join(''));}
+  else if(b.id==='btnList'){dialog('<h2>Entries on this tablet</h2>'+[...store.records].reverse().map(r=>
+    `<div class="item"><span>${esc(r.created)} · ${esc(r.v.type)} · ${esc(title(r)||'untitled')} ${r.shared?'✓ shared':'(not shared)'}</span><button type="button" data-open="${r.id}">Open</button></div>`).join(''));}
   else if(d.open){$('#dlg').close();open(store.records.find(r=>r.id===d.open));}
   else if(d.close!==undefined){$('#dlg').close();}
-  else if(b.id==='btnPreview'){if(isStock(rec.v.type)){alert('Za to vrsto vnosa PDF ni; deli se samo datoteka s podatki.');return;}dialog(`<img alt="Predogled PDF" src="${drawPage(rec).toDataURL()}">`);}
+  else if(b.id==='btnPreview'){if(isStock(rec.v.type)){alert('This entry type has no PDF; only the data file is shared.');return;}dialog(`<img alt="PDF preview" src="${drawPage(rec).toDataURL()}">`);}
   else if(b.id==='btnShare'){share();}
 });
 

@@ -31,3 +31,7 @@ dialog img{max-width:100%;border:1px solid #ccc}
 .item{display:flex;gap:8px;margin:6px 0;align-items:center}
 .item span{flex:1}
 output{font-weight:600}
+div.wide{grid-column:1/-1}
+.lbl{font-size:13px;color:#4a5868}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:4px}
+.chips button{min-height:40px;padding:4px 12px}
