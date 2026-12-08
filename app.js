@@ -75,6 +75,18 @@ function wasteBlock(){
     field(p+'g',n+' gross [g]',{num:1})+field(p+'t',n+' tare [g]',{num:1})+`<label>${n} net [g]<output id="${p}n"></output></label>`).join('')+
     `<label>Total waste [g]<output id="wn"></output></label></div></section>`;
 }
+function arAuto(v){
+  const [a,b,c,d]=[v.aL,v.aR,v.zL,v.zR].map(num);
+  return [a,b,c,d].some(x=>x==null)?null:Math.round(((a-c)+(b-d))*10)/10;
+}
+function costBlock(){
+  return `<section><h2>Cost data</h2><div class="grid">`+
+    field('c_share','Share of print [%]',{num:1,ph:'empty = 100'})+field('c_mc','Material change [h]',{num:1})+field('c_parts','Part preparation [h]',{num:1})+
+    field('c_prep','Printer preparation [h]',{num:1})+field('c_clean','Cleaning after print [h]',{num:1})+field('c_saw','Saw cuts [no.]',{num:1})+
+    field('c_supp','Support removal, grinding [h]',{num:1})+field('c_ar','Ar consumption, manual [bar]',{num:1,ph:'empty = automatic'})+
+    `<label>Ar consumption [bar]<output id="arc"></output></label><label>Non-recycled powder [kg]<output id="wkg"></output></label></div>
+    <p>Hours of work are entered by hand. Printer hours come from Print start and Print end. Ar is calculated from the pressures at Preparation and Cleaning end (left + right drop). If you changed cylinders during the job, enter the consumption manually. Prices are in the Cenik sheet of the job diary.</p></section>`;
+}
 const POWDER=[['bottles0','Bottles BEFORE [kg]'],['replug0','rePLUG BEFORE [%]'],['bottles','Bottles AFTER [kg]'],['replug','rePLUG AFTER [%]']];
 function powderBlock(){
   return `<section><h2>Powder stock before and after the change</h2>${rec.powder.map((p,i)=>`<div class="grid" style="margin-bottom:12px">
@@ -141,7 +153,7 @@ function render(){
       field('vp','V parts [cm3]',{num:1})+field('vs','V supports [cm3]',{num:1})+field('tpred','t planned [hh:mm]',{ph:'hh:mm'})+`<label>t actual [h]<output id="th"></output></label>`+field('bp','Base plate code',{options:PLATES})+
       `</div><label>Coolant water level<canvas id="gauge" width="260" height="460"></canvas></label></div></section>`;
     h+='<section><h2>Checks</h2><div class="checks">'+CHECKS.map(([k,n])=>`<label><input type="checkbox" data-c="${k}" ${v[k]?'checked':''}>${n}</label>`).join('')+'</div></section>';
-    h+='<section><h2>Activities</h2>'+actTable(ACT)+'</section>'+wasteBlock();
+    h+='<section><h2>Activities</h2>'+actTable(ACT)+'</section>'+wasteBlock()+costBlock();
   }
   if(t==='Material change') h+='<section><h2>Status</h2>'+actTable(ACT_MC)+'</section>'+wasteBlock()+powderBlock();
   h+='<section><h2>Remarks</h2>'+field('rem','Remarks',{area:1,wide:1})+'</section>';
@@ -153,6 +165,9 @@ function refresh(){
   if(isStock(rec.v.type))return;
   if($('#th')) $('#th').textContent=show(hours(rec.v));
   if($('#wn')) for(const [k,x] of Object.entries(waste(rec.v))) $('#'+k).textContent=show(x);
+  if($('#arc')){const v=rec.v,m=num(v.c_ar),a=arAuto(v),w=waste(v).wn;
+    $('#arc').textContent=m!=null?m+' (manual)':a==null?'–':a<0?a+' (pressure rose: enter manually)':String(a);
+    $('#wkg').textContent=w==null?'–':String(Math.round(w)/1000);}
 }
 function drawGauge(ctx,x,y,w,h,level){
   ctx.strokeStyle='#000';ctx.fillStyle='#000';ctx.lineWidth=2;ctx.textAlign='center';
@@ -234,7 +249,7 @@ function drawPage(r){
 // izvoz
 function title(r){if(isStock(r.v.type))return STOCK[r.v.type];return r.v.type==='Material change'?`menjava ${short(r.v.matFrom)} -> ${short(r.v.mat)}`:(r.v.title||'').trim();}
 function short(m){const x=/\(([^)]*)\)/.exec(m||'');return x?x[1].replace(' stainless steel','').replace(' tool steel',''):'?';}
-function baseName(r){if(isStock(r.v.type))return `${r.created}_${r.v.type}_${r.id.slice(-4)}`;return `${r.created}_${r.v.type==='Print'&&r.v.num?r.v.num+'_':''}${title(r).replace(/^menjava /,'material change ').replace(/->/g,'-').replace(/[\\/:*?"<>|#%]+/g,' ').replace(/\s+/g,' ').trim()||'untitled'}`;}
+function baseName(r){if(isStock(r.v.type))return `${r.created}_${r.v.type}_${r.id.slice(-4)}`;return `${r.v.type==='Print'&&r.v.bd?r.v.bd:r.created}_${r.v.type==='Print'&&r.v.num?r.v.num+'_':''}${title(r).replace(/^menjava /,'material change ').replace(/->/g,'-').replace(/[\\/:*?"<>|#%]+/g,' ').replace(/\s+/g,' ').trim()||'untitled'}`;}
 function payload(r){
   const v={...r.v,title:title(r)};
   if(v.type==='Print'){v.date=v.bd||'';}
@@ -255,11 +270,11 @@ function missing(r){
     if(v.akind==='Naročilo'&&num(v.aslm)==null&&num(v.aded)==null)m.push('Number of cylinders');
     if(v.akind==='Dostava'&&!v.adel)m.push('Delivery date');return m;}
   if(v.type!=='Material change'&&!title(r))m.push('Title');
-  if(v.type==='Print'){if(!v.mat)m.push('Material');if(!v.bd)m.push('Print start date');
+  if(v.type==='Print'){if(!v.mat)m.push('Material');if(num(v.c_ar)==null&&(arAuto(v)??0)<0)m.push('Ar consumption: pressure rose, enter it manually');if(!v.bd)m.push('Print start date');
     const h=hours(v);if(h!=null&&h<0)m.push('Print end is before Print start');}
   if(v.type==='Material change'&&(!v.mat||!v.matFrom))m.push('Material before/after');
   r.powder.forEach(p=>POWDER.forEach(([k])=>{if(p[k]&&num(p[k])==null)m.push('invalid number: '+p[k]);}));
-  for(const k of Object.keys(v)){if(/^([abez](L|R|m|lv|gp)|[sc][gt]|lh|hmax|np|vp|vs)$/.test(k)&&v[k]!==''&&num(v[k])==null)m.push('invalid number: '+v[k]);}
+  for(const k of Object.keys(v)){if(/^([abez](L|R|m|lv|gp)|[sc][gt]|lh|hmax|np|vp|vs|c_(share|mc|parts|prep|clean|saw|supp|ar))$/.test(k)&&v[k]!==''&&num(v[k])==null)m.push('invalid number: '+v[k]);}
   return m;
 }
 function files(r){
