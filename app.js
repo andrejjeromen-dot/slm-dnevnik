@@ -139,9 +139,16 @@ function stockForm(t){
   h+=t==='Plates'?plateBlock():t==='Powder'?powderStockBlock():argonBlock();
   return h+'<section><h2>Remarks</h2>'+field('rem','Remarks',{area:1,wide:1})+'</section>';
 }
-function render(){
+const stateBanner=()=>rec.shared?`<div class="state st-done">✓ SHARED on ${esc(rec.shared)} – locked. Press New entry to start another one.</div>`:`<div class="state st-open">● OPEN – not shared yet. Sharing sends only the ${esc(STOCK[rec.v.type]||rec.v.type)} data of this entry.</div>`;
+function decorate(){
+  const t=rec.v.type;
+  $('#btnShare').textContent=(rec.shared?'Share again: ':'Finish and share: ')+(STOCK[t]||t);
+  if(rec.shared)document.querySelectorAll('#main input,#main select,#main textarea,#main button').forEach(e=>e.disabled=true);
+}
+function render(){renderInner();decorate();}
+function renderInner(){
   const v=rec.v, t=v.type;
-  let h=`<section><div class="types">${TYPES.map(x=>`<button type="button" data-type="${x}" class="${x===t?'on':''}">${x}</button>`).join('')}<span style="width:16px"></span>${Object.entries(STOCK).map(([k,n])=>`<button type="button" data-type="${k}" class="${k===t?'on':''}">${n}</button>`).join('')}</div></section>`;
+  let h=stateBanner()+`<section><div class="types">${TYPES.map(x=>`<button type="button" data-type="${x}" class="${x===t?'on':''}">${x}</button>`).join('')}<span style="width:16px"></span>${Object.entries(STOCK).map(([k,n])=>`<button type="button" data-type="${k}" class="${k===t?'on':''}">${n}</button>`).join('')}</div></section>`;
   if(isStock(t)){h+=stockForm(t);$('#main').innerHTML=h;refresh();return;}
   h+='<section><h2>General</h2><div class="grid">';
   if(t==='Print') h+=field('num','Print no.',{num:1})+field('title','Title')+field('cust','Customer',{list:'lc'})+field('oper','Operator',{list:'lo'})+field('entry','Entry date',{type:'date'})+field('desc','Description',{wide:1});
@@ -181,7 +188,7 @@ function drawGauge(ctx,x,y,w,h,level){
 function setupGauge(){
   const c=$('#gauge'),ctx=c.getContext('2d');
   const draw=()=>{ctx.clearRect(0,0,c.width,c.height);drawGauge(ctx,0,0,c.width,c.height,rec.v.water);};
-  const set=e=>{const r=c.getBoundingClientRect(),y=(e.clientY-r.top)*c.height/r.height,top=c.width*.3,bot=c.height-c.width*.3;
+  const set=e=>{if(rec.shared)return;const r=c.getBoundingClientRect(),y=(e.clientY-r.top)*c.height/r.height,top=c.width*.3,bot=c.height-c.width*.3;
     rec.v.water=Math.round(Math.min(100,Math.max(0,(bot-y)/(bot-top)*100)));persist();draw();};
   c.onpointerdown=e=>{c.setPointerCapture(e.pointerId);set(e);};
   c.onpointermove=e=>{if(e.buttons)set(e);};
@@ -250,13 +257,22 @@ function drawPage(r){
 function title(r){if(isStock(r.v.type))return STOCK[r.v.type];return r.v.type==='Material change'?`menjava ${short(r.v.matFrom)} -> ${short(r.v.mat)}`:(r.v.title||'').trim();}
 function short(m){const x=/\(([^)]*)\)/.exec(m||'');return x?x[1].replace(' stainless steel','').replace(' tool steel',''):'?';}
 function baseName(r){if(isStock(r.v.type))return `${r.created}_${r.v.type}_${r.id.slice(-4)}`;return `${r.v.type==='Print'&&r.v.bd?r.v.bd:r.created}_${r.v.type==='Print'&&r.v.num?r.v.num+'_':''}${title(r).replace(/^menjava /,'material change ').replace(/->/g,'-').replace(/[\\/:*?"<>|#%]+/g,' ').replace(/\s+/g,' ').trim()||'untitled'}`;}
+const COMMON='type|oper|entry|rem|title|desc';
+const KEYS={
+  Print:COMMON+'|num|cust|mat|lh|hmax|np|vp|vs|tpred|bp|water|k[1-6]|[abez](d|t|L|R|m|lv|gp)|[sc][gt]|c_(share|mc|parts|prep|clean|saw|supp|ar)',
+  'Material change':COMMON+'|mat|matFrom|[be](d|t|L|R|lv)|[sc][gt]',
+  Maintenance:COMMON,Service:COMMON,Plates:COMMON,Powder:COMMON,
+  Argon:COMMON+'|akind|aod|atype|aslm|aded|adel|aprice'};
+// samo vrednosti, ki sodijo k trenutni vrsti vnosa; ostalo ostane v vnosu, a se ne pošlje
+function vals(r){const re=new RegExp('^('+KEYS[r.v.type]+')$');return Object.fromEntries(Object.entries(r.v).filter(([k])=>re.test(k)));}
 function payload(r){
-  const v={...r.v,title:title(r)};
-  if(v.type==='Print'){v.date=v.bd||'';}
+  const t=r.v.type,v={...vals(r),title:title(r)};
+  if(t==='Print'){v.date=v.bd||'';}
   else v.date=v.entry||'';
   delete v.matFrom;
-  const w=waste(v);v.sn=w.sn;v.cn=w.cn;
-  return {format:'slm-log-1',id:r.id,created:r.created,pdf:isStock(v.type)?null:baseName(r)+'.pdf',values:v,powder:r.powder,plates:r.plates.flatMap(p=>p.ids.map(id=>{const {ids,...q}=p;return {...q,id,isNew:!!p.isNew&&p.ids.length===1};}))};
+  if(t==='Print'||t==='Material change'){const w=waste(v);v.sn=w.sn;v.cn=w.cn;}
+  const plates=t==='Plates'?r.plates.flatMap(p=>p.ids.map(id=>{const {ids,...q}=p;return {...q,id,isNew:!!p.isNew&&p.ids.length===1};})):[];
+  return {format:'slm-log-1',id:r.id,created:r.created,pdf:isStock(t)?null:baseName(r)+'.pdf',values:v,powder:(t==='Material change'||t==='Powder')?r.powder:[],plates};
 }
 function missing(r){
   const v=r.v,m=[];
@@ -273,8 +289,8 @@ function missing(r){
   if(v.type==='Print'){if(!v.mat)m.push('Material');if(num(v.c_ar)==null&&(arAuto(v)??0)<0)m.push('Ar consumption: pressure rose, enter it manually');if(!v.bd)m.push('Print start date');
     const h=hours(v);if(h!=null&&h<0)m.push('Print end is before Print start');}
   if(v.type==='Material change'&&(!v.mat||!v.matFrom))m.push('Material before/after');
-  r.powder.forEach(p=>POWDER.forEach(([k])=>{if(p[k]&&num(p[k])==null)m.push('invalid number: '+p[k]);}));
-  for(const k of Object.keys(v)){if(/^([abez](L|R|m|lv|gp)|[sc][gt]|lh|hmax|np|vp|vs|c_(share|mc|parts|prep|clean|saw|supp|ar))$/.test(k)&&v[k]!==''&&num(v[k])==null)m.push('invalid number: '+v[k]);}
+  if(v.type==='Material change')r.powder.forEach(p=>POWDER.forEach(([k])=>{if(p[k]&&num(p[k])==null)m.push('invalid number: '+p[k]);}));
+  for(const k of Object.keys(vals(r))){if(/^([abez](L|R|m|lv|gp)|[sc][gt]|lh|hmax|np|vp|vs|c_(share|mc|parts|prep|clean|saw|supp|ar))$/.test(k)&&v[k]!==''&&num(v[k])==null)m.push('invalid number: '+v[k]);}
   return m;
 }
 function files(r){
@@ -291,8 +307,8 @@ async function share(){
   const {page,files:fs}=files(rec);
   if(page.truncated&&!confirm('The remarks are too long for the PDF and will be cut off there (the data file keeps them in full). Continue?'))return;
   if(navigator.canShare&&navigator.canShare({files:fs})){
-    try{await navigator.share({files:fs});rec.shared=today();persist();}catch(e){if(e.name!=='AbortError')alert('Sharing failed: '+e.message);}
-  }else{fs.forEach(download);rec.shared=today();persist();}
+    try{await navigator.share({files:fs});rec.shared=today();persist();render();}catch(e){if(e.name!=='AbortError')alert('Sharing failed: '+e.message);}
+  }else{fs.forEach(download);rec.shared=today();persist();render();}
 }
 
 document.addEventListener('input',e=>{
