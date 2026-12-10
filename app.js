@@ -143,6 +143,7 @@ const stateBanner=()=>rec.shared?`<div class="state st-done">✓ SHARED on ${esc
 function decorate(){
   const t=rec.v.type;
   $('#btnShare').textContent=(rec.shared?'Share again: ':'Finish and share: ')+(STOCK[t]||t);
+  $('#btnDl').textContent='Download files: '+(STOCK[t]||t);
   if(rec.shared)document.querySelectorAll('#main input,#main select,#main textarea,#main button').forEach(e=>e.disabled=true);
 }
 function render(){renderInner();decorate();}
@@ -160,7 +161,7 @@ function renderInner(){
       field('vp','V parts [cm3]',{num:1})+field('vs','V supports [cm3]',{num:1})+field('tpred','t planned [hh:mm]',{ph:'hh:mm'})+`<label>t actual [h]<output id="th"></output></label>`+field('bp','Base plate code',{options:PLATES})+
       `</div><label>Coolant water level<canvas id="gauge" width="260" height="460"></canvas></label></div></section>`;
     h+='<section><h2>Checks</h2><div class="checks">'+CHECKS.map(([k,n])=>`<label><input type="checkbox" data-c="${k}" ${v[k]?'checked':''}>${n}</label>`).join('')+'</div></section>';
-    h+='<section><h2>Activities</h2>'+actTable(ACT)+'</section>'+wasteBlock()+costBlock();
+    h+='<section><h2>Activities</h2>'+actTable(ACT)+'</section>'+statusBlock()+wasteBlock()+costBlock();
   }
   if(t==='Material change') h+='<section><h2>Status</h2>'+actTable(ACT_MC)+'</section>'+wasteBlock()+powderBlock();
   h+='<section><h2>Remarks</h2>'+field('rem','Remarks',{area:1,wide:1})+'</section>';
@@ -200,7 +201,7 @@ function drawPage(r){
   const v=r.v,t=v.type,c=document.createElement('canvas');c.width=1240;c.height=1754;
   const g=c.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,c.width,c.height);
   const M=60,W=c.width-2*M;let y=50;
-  const text=(s,x,yy,o={})=>{g.fillStyle='#000';g.textAlign=o.align||'left';let size=o.size||22;
+  const text=(s,x,yy,o={})=>{g.fillStyle=o.color||'#000';g.textAlign=o.align||'left';let size=o.size||22;
     const set=()=>g.font=`${o.bold?'bold ':''}${size}px sans-serif`;set();
     s=String(s??'');while(o.max&&g.measureText(s).width>o.max&&size>12){size--;set();}
     g.fillText(s,x,yy,o.max);};
@@ -219,7 +220,7 @@ function drawPage(r){
     const top=y, jw=W-170;
     four([['Material',v.mat],['Layer thickness [µm]',v.lh],['Max. height [mm]',v.hmax],['No. of parts',v.np],
       ['V parts [cm3]',v.vp],['V supports [cm3]',v.vs],['t planned [hh:mm]',v.tpred],['t actual [h]',hours(v)??'']],jw);
-    cell('Base plate code',v.bp,M,y,jw);y+=74;
+    cell('Base plate code',v.bp,M,y,jw/2);box(M+jw/2,y,jw/2,74);text('Job end status',M+jw/2+8,y+22,{size:17});text(v.status||'',M+jw/2+8,y+56,{size:28,bold:true,max:jw/2-16,color:v.status==='Failed'?'#c00000':'#0a7a3d'});y+=74;
     box(M+jw,top,170,y-top);text('Coolant water',M+jw+85,top+24,{align:'center',size:18});drawGauge(g,M+jw+35,top+36,100,y-top-46,v.water);
     y+=14;
     CHECKS.forEach(([k,n],i)=>{const x=M+(i%3)*W/3,yy=y+Math.floor(i/3)*40;box(x+4,yy+6,24,24);if(v[k])text('✓',x+7,yy+27,{size:26,bold:true});text(n,x+40,yy+27);});
@@ -257,9 +258,11 @@ function drawPage(r){
 function title(r){if(isStock(r.v.type))return STOCK[r.v.type];return r.v.type==='Material change'?`menjava ${short(r.v.matFrom)} -> ${short(r.v.mat)}`:(r.v.title||'').trim();}
 function short(m){const x=/\(([^)]*)\)/.exec(m||'');return x?x[1].replace(' stainless steel','').replace(' tool steel',''):'?';}
 function baseName(r){if(isStock(r.v.type))return `${r.created}_${r.v.type}_${r.id.slice(-4)}`;return `${r.v.type==='Print'&&r.v.bd?r.v.bd:r.created}_${r.v.type==='Print'&&r.v.num?r.v.num+'_':''}${title(r).replace(/^menjava /,'material change ').replace(/->/g,'-').replace(/[\\/:*?"<>|#%]+/g,' ').replace(/\s+/g,' ').trim()||'untitled'}`;}
+const STATUS=['Successful','Failed'];
+function statusBlock(){return `<section><h2>Job end status</h2><div class="types">${STATUS.map(x=>`<button type="button" data-status="${x}" class="stbtn ${x==='Failed'?'bad':'ok'} ${rec.v.status===x?'on':''}">${x}</button>`).join('')}</div></section>`;}
 const COMMON='type|oper|entry|rem|title|desc';
 const KEYS={
-  Print:COMMON+'|num|cust|mat|lh|hmax|np|vp|vs|tpred|bp|water|k[1-6]|[abez](d|t|L|R|m|lv|gp)|[sc][gt]|c_(share|mc|parts|prep|clean|saw|supp|ar)',
+  Print:COMMON+'|num|cust|mat|lh|hmax|np|vp|vs|tpred|bp|water|k[1-6]|[abez](d|t|L|R|m|lv|gp)|[sc][gt]|c_(share|mc|parts|prep|clean|saw|supp|ar)|status',
   'Material change':COMMON+'|mat|matFrom|[be](d|t|L|R|lv)|[sc][gt]',
   Maintenance:COMMON,Service:COMMON,Plates:COMMON,Powder:COMMON,
   Argon:COMMON+'|akind|aod|atype|aslm|aded|adel|aprice'};
@@ -286,7 +289,7 @@ function missing(r){
     if(v.akind==='Naročilo'&&num(v.aslm)==null&&num(v.aded)==null)m.push('Number of cylinders');
     if(v.akind==='Dostava'&&!v.adel)m.push('Delivery date');return m;}
   if(v.type!=='Material change'&&!title(r))m.push('Title');
-  if(v.type==='Print'){if(!v.mat)m.push('Material');if(num(v.c_ar)==null&&(arAuto(v)??0)<0)m.push('Ar consumption: pressure rose, enter it manually');if(!v.bd)m.push('Print start date');
+  if(v.type==='Print'){if(!v.mat)m.push('Material');if(num(v.c_ar)==null&&(arAuto(v)??0)<0)m.push('Ar consumption: pressure rose, enter it manually');if(!v.bd)m.push('Print start date');if(!v.status)m.push('Job end status');
     const h=hours(v);if(h!=null&&h<0)m.push('Print end is before Print start');}
   if(v.type==='Material change'&&(!v.mat||!v.matFrom))m.push('Material before/after');
   if(v.type==='Material change')r.powder.forEach(p=>POWDER.forEach(([k])=>{if(p[k]&&num(p[k])==null)m.push('invalid number: '+p[k]);}));
@@ -301,14 +304,14 @@ function files(r){
 }
 function dialog(html){const d=$('#dlg');d.innerHTML=html+'<div class="item"><span></span><button type="button" data-close>Close</button></div>';if(!d.open)d.showModal();}
 function download(f){const a=document.createElement('a');a.href=URL.createObjectURL(f);a.download=f.name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000);}
-async function share(){
+async function share(dl){
   const m=missing(rec);
   if(m.length&&!confirm('Missing or incorrect:\n- '+m.join('\n- ')+'\n\nContinue anyway?'))return;
   const {page,files:fs}=files(rec);
   if(page.truncated&&!confirm('The remarks are too long for the PDF and will be cut off there (the data file keeps them in full). Continue?'))return;
-  if(navigator.canShare&&navigator.canShare({files:fs})){
+  if(!dl&&navigator.canShare&&navigator.canShare({files:fs})){
     try{await navigator.share({files:fs});rec.shared=today();persist();render();}catch(e){if(e.name!=='AbortError')alert('Sharing failed: '+e.message);}
-  }else{fs.forEach(download);rec.shared=today();persist();render();}
+  }else{fs.forEach((f,i)=>setTimeout(()=>download(f),i*700));rec.shared=today();persist();render();}
 }
 
 document.addEventListener('input',e=>{
@@ -324,6 +327,7 @@ document.addEventListener('input',e=>{
 document.addEventListener('click',e=>{
   const b=e.target.closest('button');if(!b)return;const d=b.dataset;
   if(d.type){rec.v.type=d.type;if(d.type==='Print'){if(!rec.v.num)rec.v.num=String(nextNum());}else delete rec.v.num;if(d.type==='Argon'&&!rec.v.akind)rec.v.akind='Naročilo';persist();render();}
+  else if(d.status){rec.v.status=rec.v.status===d.status?'':d.status;rec.shared=null;persist();render();}
   else if(d.akind){rec.v.akind=d.akind;persist();render();}
   else if(b.id==='addPl'){rec.plates.push({ids:[],date:today(),state:'',thick:'',note:''});persist();render();}
   else if(d.chip){const [i,id]=d.chip.split('|'),a=rec.plates[i].ids,j=a.indexOf(id);if(j<0)a.push(id);else a.splice(j,1);rec.shared=null;persist();render();}
@@ -339,6 +343,7 @@ document.addEventListener('click',e=>{
   else if(d.close!==undefined){$('#dlg').close();}
   else if(b.id==='btnPreview'){if(isStock(rec.v.type)){alert('This entry type has no PDF; only the data file is shared.');return;}dialog(`<img alt="PDF preview" src="${drawPage(rec).toDataURL()}">`);}
   else if(b.id==='btnShare'){share();}
+  else if(b.id==='btnDl'){share(true);}
 });
 
 const cur=store.records.find(r=>r.id===store.current);

@@ -39,3 +39,7 @@ div.wide{grid-column:1/-1}
 .st-open{background:#fff3cd;color:#6b4e00}
 .st-done{background:#d6f0e0;color:#0b5a3a}
 button:disabled,input:disabled,select:disabled,textarea:disabled{opacity:.6}
+.stbtn.ok{border-color:#0b7a53;color:#0b7a53;min-width:150px}
+.stbtn.bad{border-color:#c0392b;color:#c0392b;min-width:150px}
+.stbtn.ok.on{background:#0b7a53;border-color:#0b7a53;color:#fff}
+.stbtn.bad.on{background:#c0392b;border-color:#c0392b;color:#fff}
