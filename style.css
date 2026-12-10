@@ -43,3 +43,5 @@ button:disabled,input:disabled,select:disabled,textarea:disabled{opacity:.6}
 .stbtn.bad{border-color:#c0392b;color:#c0392b;min-width:150px}
 .stbtn.ok.on{background:#0b7a53;border-color:#0b7a53;color:#fff}
 .stbtn.bad.on{background:#c0392b;border-color:#c0392b;color:#fff}
+.st-edit{background:#e3ecff;color:#1b3a7a}
+.state button{min-height:36px;padding:2px 12px;margin:0 6px}

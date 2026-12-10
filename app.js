@@ -139,12 +139,15 @@ function stockForm(t){
   h+=t==='Plates'?plateBlock():t==='Powder'?powderStockBlock():argonBlock();
   return h+'<section><h2>Remarks</h2>'+field('rem','Remarks',{area:1,wide:1})+'</section>';
 }
-const stateBanner=()=>rec.shared?`<div class="state st-done">✓ SHARED on ${esc(rec.shared)} – locked. Press New entry to start another one.</div>`:`<div class="state st-open">● OPEN – not shared yet. Sharing sends only the ${esc(STOCK[rec.v.type]||rec.v.type)} data of this entry.</div>`;
+const stateBanner=()=>rec.shared
+  ?`<div class="state st-done">✓ SHARED (version ${rec.rev||1}) on ${esc(rec.shared)} – locked. <button type="button" id="btnUnlock">Unlock to edit</button> or press New entry for another one.</div>`
+  :rec.rev?`<div class="state st-edit">✎ EDITING – already shared as version ${rec.rev}. Share again to replace the files (same names) and update the diary row. Plates, powder and argon tables are not updated automatically.</div>`
+  :`<div class="state st-open">● OPEN – not shared yet. Sharing sends only the ${esc(STOCK[rec.v.type]||rec.v.type)} data of this entry.</div>`;
 function decorate(){
-  const t=rec.v.type;
-  $('#btnShare').textContent=(rec.shared?'Share again: ':'Finish and share: ')+(STOCK[t]||t);
-  $('#btnDl').textContent='Download files: '+(STOCK[t]||t);
-  if(rec.shared)document.querySelectorAll('#main input,#main select,#main textarea,#main button').forEach(e=>e.disabled=true);
+  const t=rec.v.type,n=STOCK[t]||t;
+  $('#btnShare').textContent=(rec.shared?'Share again: ':rec.rev?'Share update: ':'Finish and share: ')+n;
+  $('#btnDl').textContent='Download files: '+n;
+  if(rec.shared)document.querySelectorAll('#main input,#main select,#main textarea,#main button:not(#btnUnlock)').forEach(e=>e.disabled=true);
 }
 function render(){renderInner();decorate();}
 function renderInner(){
@@ -258,7 +261,7 @@ function drawPage(r){
 // izvoz
 function title(r){if(isStock(r.v.type))return STOCK[r.v.type];return r.v.type==='Material change'?`menjava ${short(r.v.matFrom)} -> ${short(r.v.mat)}`:(r.v.title||'').trim();}
 function short(m){const x=/\(([^)]*)\)/.exec(m||'');return x?x[1].replace(' stainless steel','').replace(' tool steel',''):'?';}
-function baseName(r){if(isStock(r.v.type))return `${r.created}_${r.v.type}_${r.id.slice(-4)}`;return `${r.v.type==='Print'&&r.v.bd?r.v.bd:r.created}_${r.v.type==='Print'&&r.v.num?r.v.num+'_':''}${title(r).replace(/^menjava /,'material change ').replace(/->/g,'-').replace(/[\\/:*?"<>|#%]+/g,' ').replace(/\s+/g,' ').trim()||'untitled'}`;}
+function baseName(r){if(r.fname)return r.fname;if(isStock(r.v.type))return `${r.created}_${r.v.type}_${r.id.slice(-4)}`;return `${r.v.type==='Print'&&r.v.bd?r.v.bd:r.created}_${r.v.type==='Print'&&r.v.num?r.v.num+'_':''}${title(r).replace(/^menjava /,'material change ').replace(/->/g,'-').replace(/[\\/:*?"<>|#%]+/g,' ').replace(/\s+/g,' ').trim()||'untitled'}`;}
 const STATUS=['Successful','Failed'];
 function statusBlock(){return `<section><h2>Job end status</h2><div class="types">${STATUS.map(x=>`<button type="button" data-status="${x}" class="stbtn ${x==='Failed'?'bad':'ok'} ${rec.v.status===x?'on':''}">${x}</button>`).join('')}</div></section>`;}
 const COMMON='type|oper|entry|rem|title|desc';
@@ -269,14 +272,14 @@ const KEYS={
   Argon:COMMON+'|akind|aod|atype|aslm|aded|adel|aprice'};
 // samo vrednosti, ki sodijo k trenutni vrsti vnosa; ostalo ostane v vnosu, a se ne pošlje
 function vals(r){const re=new RegExp('^('+KEYS[r.v.type]+')$');return Object.fromEntries(Object.entries(r.v).filter(([k])=>re.test(k)));}
-function payload(r){
+function payload(r,rev,name){
   const t=r.v.type,v={...vals(r),title:title(r)};
   if(t==='Print'){v.date=v.bd||'';}
   else v.date=v.entry||'';
   delete v.matFrom;
   if(t==='Print'||t==='Material change'){const w=waste(v);v.sn=w.sn;v.cn=w.cn;}
   const plates=t==='Plates'?r.plates.flatMap(p=>p.ids.map(id=>{const {ids,...q}=p;return {...q,id,isNew:!!p.isNew&&p.ids.length===1};})):[];
-  return {format:'slm-log-1',id:r.id,created:r.created,pdf:isStock(t)?null:baseName(r)+'.pdf',values:v,powder:(t==='Material change'||t==='Powder')?r.powder:[],plates};
+  return {format:'slm-log-1',rev:rev||(r.rev||0)+1,id:r.id,created:r.created,pdf:isStock(t)?null:(name||baseName(r))+'.pdf',values:v,powder:(t==='Material change'||t==='Powder')?r.powder:[],plates};
 }
 function missing(r){
   const v=r.v,m=[];
@@ -297,22 +300,24 @@ function missing(r){
   for(const k of Object.keys(vals(r))){if(/^([abez](L|R|m|lv|gp)|[sc][gt]|lh|hmax|np|vp|vs|c_(share|mc|parts|prep|clean|saw|supp|ar))$/.test(k)&&v[k]!==''&&num(v[k])==null)m.push('invalid number: '+v[k]);}
   return m;
 }
-function files(r){
-  if(isStock(r.v.type))return {page:{},files:[new File([JSON.stringify(payload(r),null,1)],baseName(r)+'_data.txt',{type:'text/plain'})]};
+function files(r,rev,name){
+  name=name||baseName(r);
+  const data=new File([JSON.stringify(payload(r,rev,name),null,1)],name+'_data.txt',{type:'text/plain'});
+  if(isStock(r.v.type))return {page:{},files:[data]};
   const page=drawPage(r);
-  return {page,files:[new File([canvasToPdf(page)],baseName(r)+'.pdf',{type:'application/pdf'}),
-    new File([JSON.stringify(payload(r),null,1)],baseName(r)+'_data.txt',{type:'text/plain'})]};
+  return {page,files:[new File([canvasToPdf(page)],name+'.pdf',{type:'application/pdf'}),data]};
 }
 function dialog(html){const d=$('#dlg');d.innerHTML=html+'<div class="item"><span></span><button type="button" data-close>Close</button></div>';if(!d.open)d.showModal();}
 function download(f){const a=document.createElement('a');a.href=URL.createObjectURL(f);a.download=f.name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000);}
 async function share(dl){
   const m=missing(rec);
   if(m.length&&!confirm('Missing or incorrect:\n- '+m.join('\n- ')+'\n\nContinue anyway?'))return;
-  const {page,files:fs}=files(rec);
+  const rev=(rec.rev||0)+1,name=rec.fname||baseName(rec);
+  const {page,files:fs}=files(rec,rev,name);
   if(page.truncated&&!confirm('The remarks are too long for the PDF and will be cut off there (the data file keeps them in full). Continue?'))return;
   if(!dl&&navigator.canShare&&navigator.canShare({files:fs})){
-    try{await navigator.share({files:fs});rec.shared=today();persist();render();}catch(e){if(e.name!=='AbortError')alert('Sharing failed: '+e.message);}
-  }else{fs.forEach((f,i)=>setTimeout(()=>download(f),i*700));rec.shared=today();persist();render();}
+    try{await navigator.share({files:fs});rec.shared=today();rec.rev=rev;rec.fname=name;persist();render();}catch(e){if(e.name!=='AbortError')alert('Sharing failed: '+e.message);}
+  }else{fs.forEach((f,i)=>setTimeout(()=>download(f),i*700));rec.shared=today();rec.rev=rev;rec.fname=name;persist();render();}
 }
 
 document.addEventListener('input',e=>{
@@ -328,6 +333,7 @@ document.addEventListener('input',e=>{
 document.addEventListener('click',e=>{
   const b=e.target.closest('button');if(!b)return;const d=b.dataset;
   if(d.type){rec.v.type=d.type;if(d.type==='Print'){if(!rec.v.num)rec.v.num=String(nextNum());}else delete rec.v.num;if(d.type==='Argon'&&!rec.v.akind)rec.v.akind='Naročilo';persist();render();}
+  else if(b.id==='btnUnlock'){rec.rev=rec.rev||1;rec.shared=null;persist();render();}
   else if(d.status){rec.v.status=rec.v.status===d.status?'':d.status;rec.shared=null;persist();render();}
   else if(d.akind){rec.v.akind=d.akind;persist();render();}
   else if(b.id==='addPl'){rec.plates.push({ids:[],date:today(),state:'',thick:'',note:''});persist();render();}
