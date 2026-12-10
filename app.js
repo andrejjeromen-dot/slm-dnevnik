@@ -172,8 +172,17 @@ function renderInner(){
   refresh();
   if($('#gauge')) setupGauge();
 }
+const OPTIONAL=['rem','c_ar','c_share'];
+function markEmpty(){
+  const on=rec.v.type==='Print',q=s=>document.querySelectorAll(s);
+  q('#main [data-k]').forEach(e=>e.classList.toggle('empty',on&&!OPTIONAL.includes(e.dataset.k)&&!String(e.value||'').trim()));
+  q('#main [data-c]').forEach(e=>e.closest('label').classList.toggle('empty',on&&!e.checked));
+  const g=$('#gauge');if(g)g.classList.toggle('empty',on&&(rec.v.water==null||rec.v.water===''));
+  const b=$('#stbox');if(b)b.classList.toggle('empty',on&&!rec.v.status);
+}
 function refresh(){
   if(isStock(rec.v.type))return;
+  markEmpty();
   if($('#th')) $('#th').textContent=show(hours(rec.v));
   if($('#wn')) for(const [k,x] of Object.entries(waste(rec.v))) $('#'+k).textContent=show(x);
   if($('#arc')){const v=rec.v,m=num(v.c_ar),a=arAuto(v),w=waste(v).wn;
@@ -193,7 +202,7 @@ function setupGauge(){
   const c=$('#gauge'),ctx=c.getContext('2d');
   const draw=()=>{ctx.clearRect(0,0,c.width,c.height);drawGauge(ctx,0,0,c.width,c.height,rec.v.water);};
   const set=e=>{if(rec.shared)return;const r=c.getBoundingClientRect(),y=(e.clientY-r.top)*c.height/r.height,top=c.width*.3,bot=c.height-c.width*.3;
-    rec.v.water=Math.round(Math.min(100,Math.max(0,(bot-y)/(bot-top)*100)));persist();draw();};
+    rec.v.water=Math.round(Math.min(100,Math.max(0,(bot-y)/(bot-top)*100)));persist();draw();markEmpty();};
   c.onpointerdown=e=>{c.setPointerCapture(e.pointerId);set(e);};
   c.onpointermove=e=>{if(e.buttons)set(e);};
   draw();
@@ -263,7 +272,7 @@ function title(r){if(isStock(r.v.type))return STOCK[r.v.type];return r.v.type===
 function short(m){const x=/\(([^)]*)\)/.exec(m||'');return x?x[1].replace(' stainless steel','').replace(' tool steel',''):'?';}
 function baseName(r){if(r.fname)return r.fname;if(isStock(r.v.type))return `${r.created}_${r.v.type}_${r.id.slice(-4)}`;return `${r.v.type==='Print'&&r.v.bd?r.v.bd:r.created}_${r.v.type==='Print'&&r.v.num?r.v.num+'_':''}${title(r).replace(/^menjava /,'material change ').replace(/->/g,'-').replace(/[\\/:*?"<>|#%]+/g,' ').replace(/\s+/g,' ').trim()||'untitled'}`;}
 const STATUS=['Successful','Failed'];
-function statusBlock(){return `<section><h2>Job end status</h2><div class="types">${STATUS.map(x=>`<button type="button" data-status="${x}" class="stbtn ${x==='Failed'?'bad':'ok'} ${rec.v.status===x?'on':''}">${x}</button>`).join('')}</div></section>`;}
+function statusBlock(){return `<section><h2>Job end status</h2><div class="types" id="stbox">${STATUS.map(x=>`<button type="button" data-status="${x}" class="stbtn ${x==='Failed'?'bad':'ok'} ${rec.v.status===x?'on':''}">${x}</button>`).join('')}</div></section>`;}
 const COMMON='type|oper|entry|rem|title|desc';
 const KEYS={
   Print:COMMON+'|num|cust|mat|lh|hmax|np|vp|vs|tpred|bp|water|k[1-6]|[abez](d|t|L|R|m|lv|gp)|[sc][gt]|c_(share|mc|parts|prep|clean|saw|supp|ar)|status',

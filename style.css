@@ -45,3 +45,7 @@ button:disabled,input:disabled,select:disabled,textarea:disabled{opacity:.6}
 .stbtn.bad.on{background:#c0392b;border-color:#c0392b;color:#fff}
 .st-edit{background:#e3ecff;color:#1b3a7a}
 .state button{min-height:36px;padding:2px 12px;margin:0 6px}
+input.empty,select.empty,textarea.empty{background:#fff1cc;border-color:#d9a83a}
+label.empty{background:#fff1cc;border-radius:6px}
+#gauge.empty{background:#fff1cc;border-radius:6px}
+.types.empty{background:#fff1cc;border-radius:8px;padding:6px}
