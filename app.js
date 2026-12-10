@@ -15,7 +15,7 @@ const ACT_MC=[['b','Start'],['e','End']];
 const PARAMS=[['d','Date','date','abez'],['t','Time','time','abez'],['L','p Ar left [bar]','num','abez'],['R','p Ar right [bar]','num','abez'],
   ['m','Plate mass [g]','num','az'],['lv','Powder level [%]','num','abez'],['gp','Gas pump [%]','num','be']];
 const WASTE=[['s','Sieve'],['c','Cyclone']];
-const START_NUM=83, KEY='slm-log-v1';
+const START_NUM=83, KEY='slm-log-v1', VER='v12';
 
 const $=s=>document.querySelector(s);
 const pad=n=>String(n).padStart(2,'0');
@@ -28,7 +28,7 @@ let store={records:[],current:null}, rec;
 try{store=JSON.parse(localStorage.getItem(KEY))||store;}catch(e){}
 
 function persist(){
-  try{localStorage.setItem(KEY,JSON.stringify(store));$('#saved').textContent='saved '+nowT();}
+  try{localStorage.setItem(KEY,JSON.stringify(store));$('#saved').textContent=VER+' · saved '+nowT();}
   catch(e){$('#saved').textContent='NOT SAVED';}
 }
 function nextNum(){return Math.max(START_NUM-1,...store.records.filter(r=>r.v.type==='Print').map(r=>num(r.v.num)||0))+1;}
