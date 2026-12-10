@@ -224,7 +224,7 @@ function drawPage(r){
     const top=y, jw=W-170;
     four([['Material',v.mat],['Layer thickness [µm]',v.lh],['Max. height [mm]',v.hmax],['No. of parts',v.np],
       ['V parts [cm3]',v.vp],['V supports [cm3]',v.vs],['t planned [hh:mm]',v.tpred],['t actual [h]',hours(v)??'']],jw);
-    cell('Base plate code',v.bp,M,y,jw/2);stCell(M+jw/2,y,jw/2);y+=74;
+    cell('Base plate code',v.bp,M,y,jw);y+=74;
     box(M+jw,top,170,y-top);text('Coolant water',M+jw+85,top+24,{align:'center',size:18});drawGauge(g,M+jw+35,top+36,100,y-top-46,v.water);
     y+=14;
     CHECKS.forEach(([k,n],i)=>{const x=M+(i%3)*W/3,yy=y+Math.floor(i/3)*40;box(x+4,yy+6,24,24);if(v[k])text('✓',x+7,yy+27,{size:26,bold:true});text(n,x+40,yy+27);});
