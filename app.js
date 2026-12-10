@@ -207,11 +207,12 @@ function drawPage(r){
     g.fillText(s,x,yy,o.max);};
   const box=(x,yy,w,h)=>{g.strokeStyle='#000';g.lineWidth=1.5;g.strokeRect(x,yy,w,h);};
   const cell=(label,val,x,yy,w,h=74)=>{box(x,yy,w,h);text(label,x+8,yy+22,{size:17,max:w-16});text(val,x+8,yy+h-18,{size:28,bold:true,max:w-16});};
+  const stCell=(x,yy,w)=>{box(x,yy,w,74);text('Job end status',x+8,yy+22,{size:17,max:w-16});text(v.status||'',x+8,yy+56,{size:28,bold:true,max:w-16,color:v.status==='Failed'?'#c00000':'#0a7a3d'});};
   const dmy=s=>s?s.split('-').reverse().join('.'):'';
   text('SLM – '+t,M,y,{size:34,bold:true});text('DMG MORI Lasertec 30 SLM',M+W,y,{align:'right'});y+=20;
   const four=(arr,width=W)=>{arr.forEach(([l,val],i)=>cell(l,val,M+(i%4)*width/4,y+Math.floor(i/4)*74,width/4));y+=Math.ceil(arr.length/4)*74;};
   if(t==='Print'){
-    cell('Print no.',v.num,M,y,160);cell('Title',v.title,M+160,y,W-160);y+=74;
+    cell('Print no.',v.num,M,y,160);cell('Title',v.title,M+160,y,W-160-260);stCell(M+W-260,y,260);y+=74;
     four([['Customer',v.cust],['Operator',v.oper],['Print start date',dmy(v.bd)],['Entry date',dmy(v.entry)]]);
   } else if(t==='Material change'){four([['Date',dmy(v.entry)],['Operator',v.oper],['Material before',v.matFrom],['Material after',v.mat]]);}
   else {cell('Title',v.title,M,y,W);y+=74;cell('Date',dmy(v.entry),M,y,W/2);cell('Operator',v.oper,M+W/2,y,W/2);y+=74;}
@@ -220,7 +221,7 @@ function drawPage(r){
     const top=y, jw=W-170;
     four([['Material',v.mat],['Layer thickness [µm]',v.lh],['Max. height [mm]',v.hmax],['No. of parts',v.np],
       ['V parts [cm3]',v.vp],['V supports [cm3]',v.vs],['t planned [hh:mm]',v.tpred],['t actual [h]',hours(v)??'']],jw);
-    cell('Base plate code',v.bp,M,y,jw/2);box(M+jw/2,y,jw/2,74);text('Job end status',M+jw/2+8,y+22,{size:17});text(v.status||'',M+jw/2+8,y+56,{size:28,bold:true,max:jw/2-16,color:v.status==='Failed'?'#c00000':'#0a7a3d'});y+=74;
+    cell('Base plate code',v.bp,M,y,jw/2);stCell(M+jw/2,y,jw/2);y+=74;
     box(M+jw,top,170,y-top);text('Coolant water',M+jw+85,top+24,{align:'center',size:18});drawGauge(g,M+jw+35,top+36,100,y-top-46,v.water);
     y+=14;
     CHECKS.forEach(([k,n],i)=>{const x=M+(i%3)*W/3,yy=y+Math.floor(i/3)*40;box(x+4,yy+6,24,24);if(v[k])text('✓',x+7,yy+27,{size:26,bold:true});text(n,x+40,yy+27);});
