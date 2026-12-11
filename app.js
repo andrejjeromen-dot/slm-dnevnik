@@ -15,7 +15,7 @@ const ACT_MC=[['b','Start'],['e','End']];
 const PARAMS=[['d','Date','date','abez'],['t','Time','time','abez'],['L','p Ar left [bar]','num','abez'],['R','p Ar right [bar]','num','abez'],
   ['m','Plate mass [g]','num','az'],['lv','Powder level [%]','num','abez'],['gp','Gas pump [%]','num','be']];
 const WASTE=[['s','Sieve'],['c','Cyclone']];
-const START_NUM=83, KEY='slm-log-v1', VER='v12';
+const START_NUM=83, KEY='slm-log-v1', VER='v13';
 
 const $=s=>document.querySelector(s);
 const pad=n=>String(n).padStart(2,'0');
@@ -161,7 +161,7 @@ function renderInner(){
   h+='</div>'+datalist('lc','cust')+datalist('lo','oper')+'</section>';
   if(t==='Print'){
     h+='<section><h2>Job</h2><div class="row"><div class="grid grow">'+field('mat','Material',{options:MATERIALS})+field('lh','Layer thickness [µm]',{num:1})+field('hmax','Max. height [mm]',{num:1})+field('np','No. of parts',{num:1})+
-      field('vp','V parts [cm3]',{num:1})+field('vs','V supports [cm3]',{num:1})+field('tpred','t planned [hh:mm]',{ph:'hh:mm'})+`<label>t actual [h]<output id="th"></output></label>`+field('bp','Base plate code',{options:PLATES})+
+      field('vp','V parts [cm3]',{num:1})+field('vs','V supports [cm3]',{num:1})+field('tpred','t planned [hh:mm]',{ph:'hh:mm'})+`<label>t actual [h]<output id="th"></output></label>`+field('bp','Base plate code',{options:PLATES})+field('ep','Starting elevator position [mm]',{num:1})+
       `</div><label>Coolant water level<canvas id="gauge" width="260" height="460"></canvas></label></div></section>`;
     h+='<section><h2>Checks</h2><div class="checks">'+CHECKS.map(([k,n])=>`<label><input type="checkbox" data-c="${k}" ${v[k]?'checked':''}>${n}</label>`).join('')+'</div></section>';
     h+='<section><h2>Activities</h2>'+actTable(ACT)+'</section>'+statusBlock()+wasteBlock()+costBlock();
@@ -233,7 +233,7 @@ function drawPage(r){
     const top=y, jw=W-170;
     four([['Material',v.mat],['Layer thickness [µm]',v.lh],['Max. height [mm]',v.hmax],['No. of parts',v.np],
       ['V parts [cm3]',v.vp],['V supports [cm3]',v.vs],['t planned [hh:mm]',v.tpred],['t actual [h]',hours(v)??'']],jw);
-    cell('Base plate code',v.bp,M,y,jw);y+=74;
+    cell('Base plate code',v.bp,M,y,jw/2);cell('Starting elevator position [mm]',v.ep,M+jw/2,y,jw/2);y+=74;
     box(M+jw,top,170,y-top);text('Coolant water',M+jw+85,top+24,{align:'center',size:18});drawGauge(g,M+jw+35,top+36,100,y-top-46,v.water);
     y+=14;
     CHECKS.forEach(([k,n],i)=>{const x=M+(i%3)*W/3,yy=y+Math.floor(i/3)*40;box(x+4,yy+6,24,24);if(v[k])text('✓',x+7,yy+27,{size:26,bold:true});text(n,x+40,yy+27);});
@@ -275,7 +275,7 @@ const STATUS=['Successful','Failed'];
 function statusBlock(){return `<section><h2>Job end status</h2><div class="types" id="stbox">${STATUS.map(x=>`<button type="button" data-status="${x}" class="stbtn ${x==='Failed'?'bad':'ok'} ${rec.v.status===x?'on':''}">${x}</button>`).join('')}</div></section>`;}
 const COMMON='type|oper|entry|rem|title|desc';
 const KEYS={
-  Print:COMMON+'|num|cust|mat|lh|hmax|np|vp|vs|tpred|bp|water|k[1-6]|[abez](d|t|L|R|m|lv|gp)|[sc][gt]|c_(share|mc|parts|prep|clean|saw|supp|ar)|status',
+  Print:COMMON+'|num|cust|mat|lh|hmax|np|vp|vs|tpred|bp|ep|water|k[1-6]|[abez](d|t|L|R|m|lv|gp)|[sc][gt]|c_(share|mc|parts|prep|clean|saw|supp|ar)|status',
   'Material change':COMMON+'|mat|matFrom|[be](d|t|L|R|lv)|[sc][gt]',
   Maintenance:COMMON,Service:COMMON,Plates:COMMON,Powder:COMMON,
   Argon:COMMON+'|akind|aod|atype|aslm|aded|adel|aprice'};
@@ -306,7 +306,7 @@ function missing(r){
     const h=hours(v);if(h!=null&&h<0)m.push('Print end is before Print start');}
   if(v.type==='Material change'&&(!v.mat||!v.matFrom))m.push('Material before/after');
   if(v.type==='Material change')r.powder.forEach(p=>POWDER.forEach(([k])=>{if(p[k]&&num(p[k])==null)m.push('invalid number: '+p[k]);}));
-  for(const k of Object.keys(vals(r))){if(/^([abez](L|R|m|lv|gp)|[sc][gt]|lh|hmax|np|vp|vs|c_(share|mc|parts|prep|clean|saw|supp|ar))$/.test(k)&&v[k]!==''&&num(v[k])==null)m.push('invalid number: '+v[k]);}
+  for(const k of Object.keys(vals(r))){if(/^([abez](L|R|m|lv|gp)|[sc][gt]|lh|hmax|np|vp|vs|ep|c_(share|mc|parts|prep|clean|saw|supp|ar))$/.test(k)&&v[k]!==''&&num(v[k])==null)m.push('invalid number: '+v[k]);}
   return m;
 }
 function files(r,rev,name){

@@ -1,4 +1,4 @@
-const CACHE='slm-v12';
+const CACHE='slm-v13';
 const FILES=['./','index.html','style.css','app.js','pdf.js','manifest.webmanifest','icon-192.png','icon-512.png'];
 // Namestitev vedno prenese sveže datoteke (mimo predpomnilnika brskalnika).
 self.addEventListener('install',e=>e.waitUntil(caches.open(CACHE).then(c=>Promise.all(FILES.map(f=>fetch(new Request(f,{cache:'reload'})).then(r=>{if(!r.ok)throw new Error(f);return c.put(f,r);})))).then(()=>self.skipWaiting())));
