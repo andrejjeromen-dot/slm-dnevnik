@@ -15,7 +15,7 @@ const ACT_MC=[['b','Start'],['e','End']];
 const PARAMS=[['d','Date','date','abez'],['t','Time','time','abez'],['L','p Ar left [bar]','num','abez'],['R','p Ar right [bar]','num','abez'],
   ['m','Plate mass [g]','num','az'],['lv','Powder level [%]','num','abez'],['gp','Gas pump [%]','num','be']];
 const WASTE=[['s','Sieve'],['c','Cyclone']];
-const START_NUM=83, KEY='slm-log-v1', VER='v13';
+const START_NUM=83, KEY='slm-log-v1', VER='v14';
 
 const $=s=>document.querySelector(s);
 const pad=n=>String(n).padStart(2,'0');
@@ -148,6 +148,7 @@ function decorate(){
   $('#btnShare').textContent=(rec.shared?'Share again: ':rec.rev?'Share update: ':'Finish and share: ')+n;
   $('#btnDl').textContent='Download files: '+n;
   if(rec.shared)document.querySelectorAll('#main input,#main select,#main textarea,#main button:not(#btnUnlock)').forEach(e=>e.disabled=true);
+  else if(rec.rev)document.querySelectorAll('#main [data-type]').forEach(e=>{if(e.dataset.type!==t)e.disabled=true;});
 }
 function render(){renderInner();decorate();}
 function renderInner(){
@@ -270,7 +271,7 @@ function drawPage(r){
 // izvoz
 function title(r){if(isStock(r.v.type))return STOCK[r.v.type];return r.v.type==='Material change'?`menjava ${short(r.v.matFrom)} -> ${short(r.v.mat)}`:(r.v.title||'').trim();}
 function short(m){const x=/\(([^)]*)\)/.exec(m||'');return x?x[1].replace(' stainless steel','').replace(' tool steel',''):'?';}
-function baseName(r){if(r.fname)return r.fname;if(isStock(r.v.type))return `${r.created}_${r.v.type}_${r.id.slice(-4)}`;return `${r.v.type==='Print'&&r.v.bd?r.v.bd:r.created}_${r.v.type==='Print'&&r.v.num?r.v.num+'_':''}${title(r).replace(/^menjava /,'material change ').replace(/->/g,'-').replace(/[\\/:*?"<>|#%]+/g,' ').replace(/\s+/g,' ').trim()||'untitled'}`;}
+function baseName(r){if(r.fname&&r.fnameT===r.v.type)return r.fname;if(isStock(r.v.type))return `${r.created}_${r.v.type}_${r.id.slice(-4)}`;return `${r.v.type==='Print'&&r.v.bd?r.v.bd:r.created}_${r.v.type==='Print'&&r.v.num?r.v.num+'_':''}${title(r).replace(/^menjava /,'material change ').replace(/->/g,'-').replace(/[\\/:*?"<>|#%]+/g,' ').replace(/\s+/g,' ').trim()||'untitled'}`;}
 const STATUS=['Successful','Failed'];
 function statusBlock(){return `<section><h2>Job end status</h2><div class="types" id="stbox">${STATUS.map(x=>`<button type="button" data-status="${x}" class="stbtn ${x==='Failed'?'bad':'ok'} ${rec.v.status===x?'on':''}">${x}</button>`).join('')}</div></section>`;}
 const COMMON='type|oper|entry|rem|title|desc';
@@ -321,12 +322,12 @@ function download(f){const a=document.createElement('a');a.href=URL.createObject
 async function share(dl){
   const m=missing(rec);
   if(m.length&&!confirm('Missing or incorrect:\n- '+m.join('\n- ')+'\n\nContinue anyway?'))return;
-  const rev=(rec.rev||0)+1,name=rec.fname||baseName(rec);
+  const rev=(rec.rev||0)+1,name=baseName(rec);
   const {page,files:fs}=files(rec,rev,name);
   if(page.truncated&&!confirm('The remarks are too long for the PDF and will be cut off there (the data file keeps them in full). Continue?'))return;
   if(!dl&&navigator.canShare&&navigator.canShare({files:fs})){
-    try{await navigator.share({files:fs});rec.shared=today();rec.rev=rev;rec.fname=name;persist();render();}catch(e){if(e.name!=='AbortError')alert('Sharing failed: '+e.message);}
-  }else{fs.forEach((f,i)=>setTimeout(()=>download(f),i*700));rec.shared=today();rec.rev=rev;rec.fname=name;persist();render();}
+    try{await navigator.share({files:fs});rec.shared=today();rec.rev=rev;rec.fname=name;rec.fnameT=rec.v.type;persist();render();}catch(e){if(e.name!=='AbortError')alert('Sharing failed: '+e.message);}
+  }else{fs.forEach((f,i)=>setTimeout(()=>download(f),i*700));rec.shared=today();rec.rev=rev;rec.fname=name;rec.fnameT=rec.v.type;persist();render();}
 }
 
 document.addEventListener('input',e=>{
