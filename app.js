@@ -15,7 +15,7 @@ const ACT_MC=[['b','Start'],['e','End']];
 const PARAMS=[['d','Date','date','abez'],['t','Time','time','abez'],['L','p Ar left [bar]','num','abez'],['R','p Ar right [bar]','num','abez'],
   ['m','Plate mass [g]','num','az'],['lv','Powder level [%]','num','abez'],['gp','Gas pump [%]','num','be']];
 const WASTE=[['s','Sieve'],['c','Cyclone']];
-const START_NUM=83, KEY='slm-log-v1', VER='v14';
+const START_NUM=83, KEY='slm-log-v1', VER='v15';
 
 const $=s=>document.querySelector(s);
 const pad=n=>String(n).padStart(2,'0');
@@ -24,8 +24,18 @@ const nowT=()=>{const d=new Date();return `${pad(d.getHours())}:${pad(d.getMinut
 const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const num=s=>{if(s===''||s==null)return null;const x=Number(String(s).replace(',','.').trim());return Number.isFinite(x)?x:null;};
 
-let store={records:[],current:null}, rec;
+let store={records:[],current:null,cur:{}}, rec;
 try{store=JSON.parse(localStorage.getItem(KEY))||store;}catch(e){}
+if(!store.cur)store.cur={};
+function slotRec(t){const r=store.records.find(x=>x.id===store.cur[t]);return r&&r.v.type===t?r:null;}
+function hasData(r){if(!r||r.shared)return false;const skip=/^(type|oper|entry|num|akind|date)$/;
+  return Object.entries(r.v).some(([k,x])=>!skip.test(k)&&x!==''&&x!=null&&x!==false)||(r.plates||[]).some(p=>(p.ids||[]).length||p.state||p.note)||(r.powder||[]).length>0;}
+(function migrate(){const c=store.records.find(r=>r.id===store.current);
+  if(c&&!store.cur[c.v.type])store.cur[c.v.type]=c.id;
+  if(c&&c.v.type!=='Plates'&&!c.shared&&(c.plates||[]).length&&!store.cur.Plates){
+    const n={id:Date.now().toString(36)+'mg',created:c.created,shared:null,v:{type:'Plates',oper:c.v.oper||'',entry:c.created},powder:[],plates:c.plates};
+    c.plates=[];store.records.push(n);store.cur.Plates=n.id;}
+})();
 
 function persist(){
   try{localStorage.setItem(KEY,JSON.stringify(store));$('#saved').textContent=VER+' · saved '+nowT();}
@@ -39,7 +49,7 @@ function newRecord(type='Print'){
   if(type==='Print') r.v.num=String(nextNum());
   return r;
 }
-function open(r){rec=r;r.plates=r.plates||[];r.plates.forEach(p=>{if(!p.ids)p.ids=p.id?[p.id]:[];});r.powder=r.powder||[];store.current=r.id;if(!store.records.includes(r))store.records.push(r);persist();render();window.scrollTo(0,0);}
+function open(r){rec=r;r.plates=r.plates||[];r.plates.forEach(p=>{if(!p.ids)p.ids=p.id?[p.id]:[];});r.powder=r.powder||[];store.current=r.id;store.cur[r.v.type]=r.id;if(!store.records.includes(r))store.records.push(r);persist();render();window.scrollTo(0,0);}
 
 // izračuni
 function hours(v){
@@ -148,12 +158,11 @@ function decorate(){
   $('#btnShare').textContent=(rec.shared?'Share again: ':rec.rev?'Share update: ':'Finish and share: ')+n;
   $('#btnDl').textContent='Download files: '+n;
   if(rec.shared)document.querySelectorAll('#main input,#main select,#main textarea,#main button:not(#btnUnlock)').forEach(e=>e.disabled=true);
-  else if(rec.rev)document.querySelectorAll('#main [data-type]').forEach(e=>{if(e.dataset.type!==t)e.disabled=true;});
 }
 function render(){renderInner();decorate();}
 function renderInner(){
   const v=rec.v, t=v.type;
-  let h=stateBanner()+`<section><div class="types">${TYPES.map(x=>`<button type="button" data-type="${x}" class="${x===t?'on':''}">${x}</button>`).join('')}<span style="width:16px"></span>${Object.entries(STOCK).map(([k,n])=>`<button type="button" data-type="${k}" class="${k===t?'on':''}">${n}</button>`).join('')}</div></section>`;
+  let h=stateBanner()+`<section><div class="types">${TYPES.map(x=>`<button type="button" data-type="${x}" class="${x===t?'on':''}">${x}${x!==t&&hasData(slotRec(x))?' <b class="dot">●</b>':''}</button>`).join('')}<span style="width:16px"></span>${Object.entries(STOCK).map(([k,n])=>`<button type="button" data-type="${k}" class="${k===t?'on':''}">${n}${k!==t&&hasData(slotRec(k))?' <b class="dot">●</b>':''}</button>`).join('')}</div></section>`;
   if(isStock(t)){h+=stockForm(t);$('#main').innerHTML=h;refresh();return;}
   h+='<section><h2>General</h2><div class="grid">';
   if(t==='Print') h+=field('num','Print no.',{num:1})+field('title','Title')+field('cust','Customer',{list:'lc'})+field('oper','Operator',{list:'lo'})+field('entry','Entry date',{type:'date'})+field('desc','Description',{wide:1});
@@ -342,7 +351,7 @@ document.addEventListener('input',e=>{
 });
 document.addEventListener('click',e=>{
   const b=e.target.closest('button');if(!b)return;const d=b.dataset;
-  if(d.type){rec.v.type=d.type;if(d.type==='Print'){if(!rec.v.num)rec.v.num=String(nextNum());}else delete rec.v.num;if(d.type==='Argon'&&!rec.v.akind)rec.v.akind='Naročilo';persist();render();}
+  if(d.type){if(d.type!==rec.v.type)open(slotRec(d.type)||newRecord(d.type));}
   else if(b.id==='btnUnlock'){rec.rev=rec.rev||1;rec.shared=null;persist();render();}
   else if(d.status){rec.v.status=rec.v.status===d.status?'':d.status;rec.shared=null;persist();render();}
   else if(d.akind){rec.v.akind=d.akind;persist();render();}
@@ -353,7 +362,7 @@ document.addEventListener('click',e=>{
   else if(d.now){rec.v[d.now+'d']=today();rec.v[d.now+'t']=nowT();rec.shared=null;persist();render();}
   else if(b.id==='addP'){rec.powder.push({mat:rec.v.mat||'',kind:rec.v.type==='Material change'?'Menjava materiala':'',bottles0:'',replug0:'',bottles:'',replug:'',note:''});persist();render();}
   else if(d.delp){rec.powder.splice(d.delp,1);persist();render();}
-  else if(b.id==='btnNew'){open(newRecord());}
+  else if(b.id==='btnNew'){open(newRecord(rec.v.type));}
   else if(b.id==='btnList'){dialog('<h2>Entries on this tablet</h2>'+[...store.records].reverse().map(r=>
     `<div class="item"><span>${esc(r.created)} · ${esc(r.v.type)} · ${esc(title(r)||'untitled')} ${r.shared?'✓ shared':'(not shared)'}</span><button type="button" data-open="${r.id}">Open</button></div>`).join(''));}
   else if(d.open){$('#dlg').close();open(store.records.find(r=>r.id===d.open));}

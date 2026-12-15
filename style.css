@@ -49,3 +49,5 @@ input.empty,select.empty,textarea.empty{background:#fff1cc;border-color:#d9a83a}
 label.empty{background:#fff1cc;border-radius:6px}
 #gauge.empty{background:#fff1cc;border-radius:6px}
 .types.empty{background:#fff1cc;border-radius:8px;padding:6px}
+
+.dot{color:#e67e00}
